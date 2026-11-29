@@ -121,6 +121,7 @@ struct inst {
     size_t bufn[MAXBUF];
     int nbuf;
     float tmp[2][CHUNK];
+    float cin[2][CHUNK];          /* sanitized copy of the input, used when it held NaN / inf */
     void *st;
 };
 
@@ -163,6 +164,17 @@ static void fx_run(LADSPA_Handle h, unsigned long n) {
         unsigned m = (unsigned)((n - done) > CHUNK ? CHUNK : (n - done));
         float *in[2] = {I->port[0] + done, I->port[1] + done};
         float *out[2] = {I->port[2] + done, I->port[3] + done};
+        /* One NaN / inf / absurdly large sample from an app would poison every detector and
+         * filter state for good (ear protection stops cutting or cuts everything, a compressor
+         * goes silent): replace them with 0, like the output check below. NaN fails the test too. */
+        for (int c = 0; c < 2; c++) {
+            unsigned i = 0;
+            while (i < m && fabsf(in[c][i]) < 64.f) i++;
+            if (i < m) {
+                for (unsigned j = 0; j < m; j++) I->cin[c][j] = fabsf(in[c][j]) < 64.f ? in[c][j] : 0.f;
+                in[c] = I->cin[c];
+            }
+        }
         if (!on && I->fade <= 0.f) {
             for (int c = 0; c < 2; c++) if (out[c] != in[c]) memmove(out[c], in[c], m * sizeof(float));
         } else {
