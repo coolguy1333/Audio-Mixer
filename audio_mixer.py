@@ -749,6 +749,7 @@ class Engine:
         # effect chains sit between a channel (or a mix bus) and the loopbacks that carry it
         self.fx_src = self.sync_fx(sink_names, {s["name"] for s in self.sources})
         src_names = {s["name"] for s in self.sources}
+        self.route_mics()
 
         want_links = {}
         for m in cfg["mixes"]:
@@ -819,7 +820,7 @@ class Engine:
                                        "target": f"amx_ch_{ch['id']}" if virt else ch["source"],
                                        "desc": ch["name"]}
         for m in self.cfg["mixes"]:
-            if fxm.active(m) and any(o != "mic" for o in m["outputs"]):
+            if fxm.active(m) and m["outputs"]:
                 out[f"m{m['id']}"] = {"nodes": fxm.nodes(m), "shape": fxm.shape(m), "capture_sink": True,
                                       "target": f"amx_mix_{m['id']}", "desc": m["name"]}
         return out
@@ -897,8 +898,7 @@ class Engine:
                 for m in due:
                     self._unload(m)
                     self.retiring.pop(m, None)
-                self.fx.reap({src for _m, _t, src, _s in self.links.values()} |
-                             {src for _t, src in self.retiring.values()})
+                self.fx.reap(self._fx_in_use())
                 self._schedule_settle()
                 return False
             GLib.timeout_add(60, unload)
@@ -1017,6 +1017,36 @@ class Engine:
         # a muted source that is unplugged stays listed, so it is unmuted when it comes back
 
     # ---- virtual microphones
+    def route_mics(self):
+        """A mix's virtual microphone carries the mix after its effects. The mic's input stream
+        is moved to the effect chain's source (or back to the bare bus) rather than reloaded,
+        so apps recording from the mic stay connected."""
+        idx = {s["name"]: s["index"] for s in self.sources}
+        moved = False
+        for m in self.cfg["mixes"]:
+            if "mic" not in m["outputs"]:
+                continue
+            want = self.fx_src.get(f"m{m['id']}") or f"amx_mix_{m['id']}.monitor"
+            node = f"input.amx_mic_{m['id']}"
+            so = next((o for o in self.recorders_raw
+                       if (o.get("properties") or {}).get("node.name") == node), None)
+            if so and want in idx and so.get("source") != idx[want]:
+                if pactl("move-source-output", so["index"], want) is not None:
+                    so["source"] = idx[want]
+                    moved = True
+        if moved:                      # a chain the mic just left may now be unused
+            self.fx.reap(self._fx_in_use())
+
+    def _fx_in_use(self):
+        """Sources that still feed something: links, links fading out, virtual mics."""
+        names = {s["index"]: s["name"] for s in self.sources}
+        used = {src for _m, _t, src, _s in self.links.values()} | \
+               {src for _t, src in self.retiring.values()}
+        for o in self.recorders_raw:
+            if str((o.get("properties") or {}).get("node.name", "")).startswith("input.amx_mic_"):
+                used.add(names.get(o.get("source")))
+        return used
+
     def apply_mic_levels(self):
         """A mix's virtual microphone follows the mix's volume and mute."""
         for m in self.cfg["mixes"]:
