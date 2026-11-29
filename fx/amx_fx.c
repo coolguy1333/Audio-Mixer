@@ -121,7 +121,7 @@ struct inst {
     size_t bufn[MAXBUF];
     int nbuf;
     float tmp[2][CHUNK];
-    float cin[2][CHUNK];          /* sanitized copy of the input, used when it held NaN / inf */
+    float cin[2][CHUNK];          /* sanitized input, used when it held NaN / inf / |x| >= 64 */
     void *st;
 };
 

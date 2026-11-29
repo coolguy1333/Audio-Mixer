@@ -692,7 +692,8 @@ class Engine:
 
         src_names_now = {s["name"] for s in self.sources}
         for key, (mid, t) in list(self.sink_mods.items()):
-            name = {"ch": f"amx_ch_{key[1]}", "mix": f"amx_mix_{key[1]}", "mic": f"amx_mic_{key[1]}"}[key[0]]
+            name = {"ch": f"amx_ch_{key[1]}", "mix": f"amx_mix_{key[1]}", "mic": f"amx_mic_{key[1]}",
+                    "micbus": f"amx_micbus_{key[1]}"}[key[0]]
             present = name in (src_names_now if key[0] == "mic" else sink_names)
             if not present and now - t > 3:
                 self._unload(mid)
@@ -708,12 +709,20 @@ class Engine:
                 want_sinks[("ch", ch["id"])] = (f"amx_ch_{ch['id']}", ch["name"])
         for m in cfg["mixes"]:
             want_sinks[("mix", m["id"])] = (f"amx_mix_{m['id']}", f"{m['name']} (mix)")
-        # a mix can also be offered to apps as a microphone (a real input device, not a monitor)
+        # a mix can also be offered to apps as a microphone (a real input device, not a monitor).
+        # The mic reads a bus of its own that the mix (after its effects) is linked into like any
+        # output: that bus never goes away while the mic exists, so when an effect chain is
+        # replaced or crashes the mic goes quiet for a moment instead of falling back to another
+        # source (PipeWire would reconnect it to the default one, e.g. the real microphone).
         want_mics = {("mic", m["id"]): (f"amx_mic_{m['id']}", f"{m['name']} (mic)")
                      for m in cfg["mixes"] if "mic" in m["outputs"]}
+        for m in cfg["mixes"]:
+            if "mic" in m["outputs"]:
+                want_sinks[("micbus", m["id"])] = (f"amx_micbus_{m['id']}", f"{m['name']} (mic feed)")
 
         changed = False
-        for key, (mid, _t) in list(self.sink_mods.items()):
+        # a mic goes before the bus it reads, so it never outlives its source
+        for key, (mid, _t) in sorted(self.sink_mods.items(), key=lambda kv: kv[0][0] != "mic"):
             if key not in want_sinks and key not in want_mics:
                 self._unload(mid)
                 del self.sink_mods[key]
@@ -734,7 +743,7 @@ class Engine:
         src_now = {s["name"] for s in self.sources}           # virtual microphones
         mic_made = False
         for key, (name, desc) in want_mics.items():
-            bus = f"amx_mix_{key[1]}"
+            bus = f"amx_micbus_{key[1]}"
             if key in self.sink_mods or name in src_now or bus not in sink_names:
                 continue
             out = pactl("load-module", "module-remap-source", f"master={bus}.monitor",
@@ -749,7 +758,6 @@ class Engine:
         # effect chains sit between a channel (or a mix bus) and the loopbacks that carry it
         self.fx_src = self.sync_fx(sink_names, {s["name"] for s in self.sources})
         src_names = {s["name"] for s in self.sources}
-        self.route_mics()
 
         want_links = {}
         for m in cfg["mixes"]:
@@ -771,6 +779,8 @@ class Engine:
             for out in m["outputs"]:
                 if out in hw_sink_names:
                     want_links[("o", m["id"], out)] = (out_src, out)
+            if "mic" in m["outputs"]:
+                want_links[("o", m["id"], "mic")] = (out_src, f"amx_micbus_{m['id']}")
 
         now = time.time()
         for key, (mid, _t, src, sink) in list(self.links.items()):
@@ -898,7 +908,8 @@ class Engine:
                 for m in due:
                     self._unload(m)
                     self.retiring.pop(m, None)
-                self.fx.reap(self._fx_in_use())
+                self.fx.reap({src for _m, _t, src, _s in self.links.values()} |
+                             {src for _t, src in self.retiring.values()})
                 self._schedule_settle()
                 return False
             GLib.timeout_add(60, unload)
@@ -957,6 +968,8 @@ class Engine:
                 want_gain = self.gain(mix, ch)
                 want_mute = bool(self.cell(mix, ch)["mute"] or ch["mute"])
                 pan = pan_gains(ch.get("pan", 0))
+            elif key[2] == "mic":                   # the mic source itself follows the fader
+                want_gain, want_mute, pan = 1.0, False, (1.0, 1.0)
             else:                                   # mix -> one output device, with its own level
                 ol = (mix.get("out_levels") or {}).get(key[2]) or {}
                 want_mute = bool(mix["mute"] or ol.get("mute"))
@@ -1017,36 +1030,6 @@ class Engine:
         # a muted source that is unplugged stays listed, so it is unmuted when it comes back
 
     # ---- virtual microphones
-    def route_mics(self):
-        """A mix's virtual microphone carries the mix after its effects. The mic's input stream
-        is moved to the effect chain's source (or back to the bare bus) rather than reloaded,
-        so apps recording from the mic stay connected."""
-        idx = {s["name"]: s["index"] for s in self.sources}
-        moved = False
-        for m in self.cfg["mixes"]:
-            if "mic" not in m["outputs"]:
-                continue
-            want = self.fx_src.get(f"m{m['id']}") or f"amx_mix_{m['id']}.monitor"
-            node = f"input.amx_mic_{m['id']}"
-            so = next((o for o in self.recorders_raw
-                       if (o.get("properties") or {}).get("node.name") == node), None)
-            if so and want in idx and so.get("source") != idx[want]:
-                if pactl("move-source-output", so["index"], want) is not None:
-                    so["source"] = idx[want]
-                    moved = True
-        if moved:                      # a chain the mic just left may now be unused
-            self.fx.reap(self._fx_in_use())
-
-    def _fx_in_use(self):
-        """Sources that still feed something: links, links fading out, virtual mics."""
-        names = {s["index"]: s["name"] for s in self.sources}
-        used = {src for _m, _t, src, _s in self.links.values()} | \
-               {src for _t, src in self.retiring.values()}
-        for o in self.recorders_raw:
-            if str((o.get("properties") or {}).get("node.name", "")).startswith("input.amx_mic_"):
-                used.add(names.get(o.get("source")))
-        return used
-
     def apply_mic_levels(self):
         """A mix's virtual microphone follows the mix's volume and mute."""
         for m in self.cfg["mixes"]:
@@ -1177,6 +1160,8 @@ class Engine:
         if "mic" in mix["outputs"]:
             pactl("update-source-proplist", f"amx_mic_{mix['id']}",
                   f"device.description={mix['name']} (mic)")
+            pactl("update-sink-proplist", f"amx_micbus_{mix['id']}",
+                  f"device.description={mix['name']} (mic feed)")
 
     def rename_channel_sink(self, ch):
         if ch["type"] == "virtual":
@@ -1200,7 +1185,7 @@ class Engine:
         self.retiring.clear()
         self.fx.stop_all()
         self.instruments.stop_all()
-        for mid, _t in list(self.sink_mods.values()):
+        for key, (mid, _t) in sorted(self.sink_mods.items(), key=lambda kv: kv[0][0] != "mic"):
             self._unload(mid)
         self.links.clear()
         self.sink_mods.clear()
