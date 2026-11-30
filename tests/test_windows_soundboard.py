@@ -447,6 +447,22 @@ class Server(Base):
         self.assertEqual(looks, [1])                                       # other settings don't restyle
 
 
+class LookUpgrade(Base):
+    def test_existing_settings_keep_the_classic_look(self):
+        # someone who used the soundboard before the Windows 11 look: nothing changes for them
+        with open(self.lib.conf_path, "w", encoding="utf-8") as f:
+            json.dump({"volume": 80, "token": "x" * 22}, f)
+        lib = self.L.Library()
+        self.assertEqual((lib.cfg["look"], lib.cfg["mica"], lib.cfg["volume"]), ("classic", False, 80))
+        # a choice they made stays
+        with open(self.lib.conf_path, "w", encoding="utf-8") as f:
+            json.dump({"look": "win11", "token": "x" * 22}, f)
+        self.assertEqual(self.L.Library().cfg["look"], "win11")
+        # a first run (no settings file) gets the Windows 11 look
+        os.remove(self.lib.conf_path)
+        self.assertEqual(self.L.Library().cfg["look"], "win11")
+
+
 class Look(unittest.TestCase):
     """sb_look: the parts that don't need Windows."""
 
