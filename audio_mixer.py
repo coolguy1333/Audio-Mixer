@@ -5247,6 +5247,9 @@ class App(Adw.Application):
             sm.connect("notify::accent-color-rgba", lambda *_: self._accent_follows_system() and self.apply_theme())
         self._watch_portal()
         self.apply_theme()
+        # windows opened later (deck and soundboard pop-outs, rack, dialogs) get the theme's buttons too
+        Gtk.Window.get_toplevels().connect(
+            "items-changed", lambda *_: GLib.idle_add(self.apply_button_layout))
         q = Gio.SimpleAction.new("quit", None)
         q.connect("activate", lambda *_: self.shutdown())
         self.add_action(q)
@@ -5348,12 +5351,22 @@ class App(Adw.Application):
                 sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)
         finally:
             self._applying = False
+        # A chosen theme outranks the desktop's ~/.config/gtk-4.0/gtk.css (KDE writes its colour scheme
+        # there, which otherwise recolours libadwaita's cards, popovers and title bar in every theme).
+        # The classic look keeps the app priority, so that file still applies as before.
+        prio = (Gtk.STYLE_PROVIDER_PRIORITY_USER + 1 if amx_themes.THEMES[tid].get("adw", True)
+                else Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        if prio != getattr(self, "_css_prio", Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION):
+            disp = Gdk.Display.get_default()
+            Gtk.StyleContext.remove_provider_for_display(disp, self.css)
+            Gtk.StyleContext.add_provider_for_display(disp, self.css, prio)
+            self._css_prio = prio
         if hasattr(self.css, "load_from_string"):     # GTK 4.12+
             self.css.load_from_string(css)
         else:
             self.css.load_from_data(css.encode())
         BLUE = amx_themes.hex_rgb(acc)                 # cairo-drawn deck keys and meters follow the accent
-        TROUGH = amx_themes.hex_rgb(amx_themes.THEMES[tid]["trough"])
+        TROUGH = amx_themes.hex_rgb(amx_themes.tokens(amx_themes.THEMES[tid], acc)["trough"])
 
         def redraw(w):
             w.queue_draw()
@@ -5363,6 +5376,30 @@ class App(Adw.Application):
                 c = c.get_next_sibling()
         for top in Gtk.Window.list_toplevels():
             redraw(top)
+        self._layout = amx_themes.THEMES[tid].get("layout")
+        self.apply_button_layout()
+
+    def apply_button_layout(self, *_a):
+        """Put the title-bar buttons where the theme wants them (macOS: left; Windows: right), or
+        leave the desktop's own order. Compact pop-out windows keep only their close button."""
+        layout = getattr(self, "_layout", None)
+
+        def walk(w):
+            if isinstance(w, Adw.HeaderBar):
+                cur = w.get_decoration_layout() or ""
+                compact = cur.replace(":", "").replace(",", "") == "close" or getattr(w, "_amx_compact", False)
+                if compact:
+                    w._amx_compact = True
+                    w.set_decoration_layout("close:" if layout and layout.startswith("close") else ":close")
+                else:
+                    w.set_decoration_layout(layout)
+            c = w.get_first_child()
+            while c:
+                walk(c)
+                c = c.get_next_sibling()
+        for top in Gtk.Window.list_toplevels():
+            walk(top)
+        return False
 
     def do_activate(self):
         if not self.win:
