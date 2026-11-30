@@ -720,7 +720,8 @@ function fillSettings() {
   $("sLook").value = win11 ? "win11" : "classic";
   $("sMica").checked = !!st.mica; $("sMica").disabled = !(S.mica_supported && PY() && win11);
   $("sMicaInfo").textContent = !S.mica_supported ? "Mica needs Windows 11." :
-    !PY() ? "Mica only works in the app's own window." : !win11 ? "Mica is part of the Windows 11 look." : "";
+    !PY() ? "Mica only works in the app's own window." : !win11 ? "Mica is part of the Windows 11 look." :
+    "Turning Mica on takes full effect after restarting the app. It also needs Windows' Transparency effects (Settings ▸ Personalization ▸ Colors).";
   $("sMonVol").value = st.monitor_volume; $("sMicVol").value = st.mic_volume;
   $("sHk").textContent = S.hotkeys;
   $("sStopKey").textContent = st.stop_key ? hotkeyLabel(st.stop_key) : "Set hotkey";
