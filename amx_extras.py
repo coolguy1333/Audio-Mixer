@@ -129,7 +129,7 @@ class Soundboard:
         # sid -> {"key", "path", "frames", "peaks"}. The decoded audio itself stays on disk (PCM_CACHE),
         # so memory holds only a small peak array per clip, not the whole clip.
         self._meta = {}
-        self._peaks = {}      # (sid, n, buckets) -> normalised list for drawing
+        self._peaks = {}      # (sid, n, buckets) -> normalized list for drawing
         self.playing = {}     # sid -> [(proc, t0, dur)]
         self.skipped = []     # names the last add/import left out because that audio was already on the board
         self._lock = threading.Lock()
@@ -1078,7 +1078,7 @@ class WebSoundsDialog(Adw.Dialog):
         sw.set_child(inner)
         box.append(sw)
         box.append(Gtk.Label(label="▶ previews on the System channel, + adds the sound to the board. Freesound, "
-                                   "Openverse and Commons sounds carry the licence shown: credit the creator where "
+                                   "Openverse and Commons sounds carry the license shown: credit the creator where "
                                    "it asks for it.", xalign=0, wrap=True, css_classes=["sub"]))
         self.src.connect("notify::selected", self._src_changed)
         self._src_changed()
@@ -1702,7 +1702,7 @@ class SettingsPage(Gtk.Box):
         dlg.present(win)
 
     def appearance(self, win, cfg, app):
-        g = self.group("Appearance", "Themes modelled on desktop environments, so the mixer fits in beside "
+        g = self.group("Appearance", "Themes modeled on desktop environments, so the mixer fits in beside "
                                      "your other apps. The deck keeps its dark hardware look in every theme.")
         fam = amx_themes.desktop_family()
         ids = [amx_themes.AUTO] + list(amx_themes.THEMES)
@@ -1718,7 +1718,7 @@ class SettingsPage(Gtk.Box):
             cfg["theme"] = ids[r.get_selected()]
             win.changed()
             app.apply_theme()
-            GLib.idle_add(lambda: (self.rebuild(), False)[1])     # "Theme default" swatch changes colour
+            GLib.idle_add(lambda: (self.rebuild(), False)[1])     # "Theme default" swatch changes color
             fam = amx_themes.THEMES[amx_themes.resolve(cfg["theme"],
                                                        Adw.StyleManager.get_default().get_dark())]["family"]
             GLib.timeout_add(250, lambda: (self.font_popup(fam), False)[1])
@@ -1759,7 +1759,7 @@ class SettingsPage(Gtk.Box):
             recent.insert(0, accent.lower())
         choices += [(f"Custom {h}", h, h) for h in recent]
 
-        row = Adw.ActionRow(title="Accent colour", subtitle="Sliders, highlights, switches and the deck's lit keys")
+        row = Adw.ActionRow(title="Accent color", subtitle="Sliders, highlights, switches and the deck's lit keys")
         g.add(row)
         flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=18, min_children_per_line=6,
                            column_spacing=2, row_spacing=2, margin_start=12, margin_end=12, margin_bottom=10)
@@ -1787,7 +1787,7 @@ class SettingsPage(Gtk.Box):
 
             def draw(_a, cr, w, h):
                 cx, cy, r = w / 2, h / 2, min(w, h) / 2 - 1
-                if color is None:              # the custom picker: a colour wheel
+                if color is None:              # the custom picker: a color wheel
                     n = 36
                     for i in range(n):
                         cr.move_to(cx, cy)
@@ -1829,26 +1829,26 @@ class SettingsPage(Gtk.Box):
         for label, value, color in choices:
             swatch(label, value, color, accent == value or (value is None and accent not in values))
 
-        # Custom: the colour wheel opens a picker; the hex field takes a code typed or pasted.
+        # Custom: the color wheel opens a picker; the hex field takes a code typed or pasted.
         cur_hex = amx_themes.accent_for(theme, accent, sys_acc)
         wheel = Gtk.Button(css_classes=["flat", "circular", "swatch"], child=disc(),
-                           tooltip_text="Pick a custom colour…", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+                           tooltip_text="Pick a custom color…", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
 
         def open_picker(_b):
             rgba = Gdk.RGBA()
             rgba.parse(cur_hex)
             if hasattr(Gtk, "ColorDialog"):          # GTK 4.10+
-                dlg = Gtk.ColorDialog(title="Accent colour", with_alpha=False)
+                dlg = Gtk.ColorDialog(title="Accent color", with_alpha=False)
 
                 def done(d, res):
                     try:
                         c = d.choose_rgba_finish(res)
                     except GLib.Error:
-                        return                        # cancelled
+                        return                        # canceled
                     set_accent(amx_themes.rgb_hex((c.red, c.green, c.blue)), rebuild=True)
                 dlg.choose_rgba(self.get_root(), rgba, None, done)
             else:
-                dlg = Gtk.ColorChooserDialog(title="Accent colour", transient_for=self.get_root(),
+                dlg = Gtk.ColorChooserDialog(title="Accent color", transient_for=self.get_root(),
                                              modal=True, use_alpha=False, rgba=rgba)
 
                 def resp(d, r):
@@ -1864,7 +1864,7 @@ class SettingsPage(Gtk.Box):
         lb.set_child(flow)
         g.add(lb)
 
-        hexrow = Adw.EntryRow(title="Custom colour code (e.g. #ff8800)", show_apply_button=True)
+        hexrow = Adw.EntryRow(title="Custom color code (e.g. #ff8800)", show_apply_button=True)
         if amx_themes.valid_hex(accent):
             hexrow.set_text(accent.lower())
 
@@ -1873,12 +1873,12 @@ class SettingsPage(Gtk.Box):
             if hx:
                 set_accent(hx, rebuild=True)
             else:
-                win.toast("That isn't a colour code: use #rrggbb, like #ff8800")
+                win.toast("That isn't a color code: use #rrggbb, like #ff8800")
         hexrow.connect("apply", apply_hex)
         g.add(hexrow)
         if recent:
             clr = Gtk.Button(icon_name="edit-clear-all-symbolic", css_classes=["flat"], valign=Gtk.Align.CENTER,
-                             tooltip_text="Forget custom colours")
+                             tooltip_text="Forget custom colors")
 
             def forget(_b):
                 cfg.pop("custom_accents", None)

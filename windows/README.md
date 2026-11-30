@@ -2,7 +2,7 @@
 
 A soundboard for Windows 10 and 11, built from the Linux Audio Mixer's soundboard. The full mixer (channels, mixes, per-app routing, effects) needs PipeWire and stays Linux-only.
 
-- **Pads** with waveforms. Click to play; click again to layer another copy. Use ⋯ to trim on the waveform and set volume, colour and a hotkey. Drag pads to reorder them.
+- **Pads** with waveforms. Click to play; click again to layer another copy. Use ⋯ to trim on the waveform and set volume, color and a hotkey. Drag pads to reorder them.
 - **Pop-out:** **⧉ Pop out** opens just the pads in a small window that can shrink to a strip and stay on top (📌) while you game. Click a pad to play it, right-click to stop it, Esc stops everything. The tray menu shows or hides it, and it remembers its size and place. Shrink the main window and it turns into the same compact pads, with a row of small buttons on top.
 - **Plays on any output device.** Choose VB-Cable to reach Discord, OBS or a game, and add a **monitor** device (your headphones) so you hear the sounds yourself.
 - **Mic passthrough** mixes your microphone into the same output, so the people you talk to hear your voice and the sounds on one virtual mic.
@@ -13,7 +13,7 @@ A soundboard for Windows 10 and 11, built from the Linux Audio Mixer's soundboar
 - **Stream Deck and scripts:** every sound has a URL that plays, stops or toggles it.
 - **Phone companion** (opt-in): use the board from a phone on your network. Pair a phone by scanning the QR code in **⚙ ▸ Phone companion**.
 - **Backup:** export and import all sounds as one `.zip`. It also imports the Linux mixer's soundboard exports.
-- **Windows 11 look:** follows Windows' light or dark mode and your accent colour, with a matching title bar. New installs start with it; if you used the soundboard before, it keeps the classic dark look until you pick Windows 11 in **⚙ ▸ Appearance**. Appearance also switches back to the classic dark look, or turns on **Mica**, the see-through background of Windows 11's own apps that softly takes on your wallpaper's colours (Windows 11 only). Mica needs **Transparency effects** turned on in Windows (**Settings ▸ Personalization ▸ Colors**); with it off, Windows shows a plain colour instead, and the soundboard's settings say so and offer a button to that page. Turning Mica on takes full effect after restarting the app.
+- **Windows 11 look:** follows Windows' light or dark mode and your accent color, with a matching title bar. New installs start with it; if you used the soundboard before, it keeps the classic dark look until you pick Windows 11 in **⚙ ▸ Appearance**. Appearance also switches back to the classic dark look, or turns on **Mica**, the see-through background of Windows 11's own apps that softly takes on your wallpaper's colors (Windows 11 only). Mica needs **Transparency effects** turned on in Windows (**Settings ▸ Personalization ▸ Colors**); with it off, Windows shows a plain color instead, and the soundboard's settings say so and offer a button to that page. Turning Mica on takes full effect after restarting the app.
 
 ## Install
 

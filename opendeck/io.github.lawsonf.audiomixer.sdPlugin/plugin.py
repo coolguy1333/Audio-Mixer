@@ -50,7 +50,7 @@ def log(*a):
 
 # --------------------------------------------------------------------------- drawing
 def draw_glyph(cr, color, waves=3, cross=False, dim=False):
-    """The speaker logo, centred in a 144x144 box."""
+    """The speaker logo, centered in a 144x144 box."""
     import math
     cr.save()
     cr.translate(72, 80)

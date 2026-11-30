@@ -262,7 +262,7 @@ class Shell:
                 return True
         return Api()
 
-    # ---- the Windows 11 look: title bar colour and Mica, per window
+    # ---- the Windows 11 look: title bar color and Mica, per window
     def _look(self):
         c = self.app.lib.cfg
         return c.get("look", "win11"), sb_look.light_mode(), bool(c.get("mica"))
@@ -298,7 +298,7 @@ class Shell:
             self.window.events.shown += lambda: self._style(self.window)
             if self._pcfg().get("open"):
                 self.open_popout()                   # it was open last time
-            # Mica needs a see-through WebView2, and WebView2 only honours that reliably when it's set
+            # Mica needs a see-through WebView2, and WebView2 only honors that reliably when it's set
             # before the control is created (its documented environment variable, ARGB hex). Without it,
             # the page's solid default background covers the backdrop (seen on a real Windows machine).
             if self._look()[2] and self._look()[0] != "classic" and sb_look.mica_supported():

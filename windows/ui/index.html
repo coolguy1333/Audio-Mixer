@@ -135,7 +135,7 @@ body.mini .empty, body.compact .empty { padding: 16px 8px; border-width: 1px; }
 body.mini .toast, body.compact .toast { bottom: 8px; padding: 6px 12px; font-size: 12.5px; }
 
 /* ---------------------------------------------------------------- Windows 11 look (Settings ▸ Appearance)
-   Fluent colours and shapes, following Windows' light/dark mode and accent colour (--win-accent-*, set from
+   Fluent colors and shapes, following Windows' light/dark mode and accent color (--win-accent-*, set from
    the registry by the app). With Mica on, the window's backdrop shows through see-through layers. */
 html[data-look="win11"] {
   --bg: #202020; --panel: #2b2b2b; --panel2: #2d2d2d; --line: rgba(255,255,255,.08); --text: #ffffff;
@@ -242,7 +242,7 @@ html.mica[data-look="win11"] dialog { background: var(--toast); }
       <span class="sub">Hotkey</span><button id="eKey">Set hotkey</button><button class="flat" id="eKeyClear">Clear</button>
       <span class="sub" id="eKeyHint"></span>
     </div>
-    <div class="row"><span class="sub">Colour</span><div class="swatches" id="eColors"></div></div>
+    <div class="row"><span class="sub">Color</span><div class="swatches" id="eColors"></div></div>
     <div class="sub" id="eLink"></div>
   </div>
   <div class="dlg-foot"><button class="danger" id="eDelete">Delete sound</button><span class="grow"></span><button class="primary" data-close>Done</button></div>
@@ -256,7 +256,7 @@ html.mica[data-look="win11"] dialog { background: var(--toast); }
     <div class="sub" id="wStatus"></div>
     <div style="overflow:auto;min-height:120px"><div class="list" id="wList"></div>
       <div style="text-align:center;margin:10px"><button id="wMore" hidden>Load more</button></div></div>
-    <div class="sub">▶ previews on your monitor output (or the system default), + adds it to the board. Freesound, Openverse and Commons sounds carry the licence shown: credit the creator where it asks.</div>
+    <div class="sub">▶ previews on your monitor output (or the system default), + adds it to the board. Freesound, Openverse and Commons sounds carry the license shown: credit the creator where it asks.</div>
   </div>
 </div></dialog>
 
@@ -271,11 +271,11 @@ html.mica[data-look="win11"] dialog { background: var(--toast); }
   <div class="dlg-body">
     <div class="section"><h3>Appearance</h3>
       <label class="row"><span class="sub grow">Look</span><select id="sLook">
-        <option value="win11">Windows 11 (follows light/dark mode and your accent colour)</option>
+        <option value="win11">Windows 11 (follows light/dark mode and your accent color)</option>
         <option value="classic">Classic dark</option></select></label>
-      <label class="row"><input type="checkbox" id="sMica"><span>Mica background: your wallpaper's colours softly tint the window, like Windows 11's own apps</span></label>
+      <label class="row"><input type="checkbox" id="sMica"><span>Mica background: your wallpaper's colors softly tint the window, like Windows 11's own apps</span></label>
       <div class="sub" id="sMicaInfo"></div>
-      <div class="row" id="sTransRow" hidden><button id="sColors">Open Windows colour settings</button></div>
+      <div class="row" id="sTransRow" hidden><button id="sColors">Open Windows color settings</button></div>
     </div>
     <div class="section"><h3>Use it in Discord, OBS or a game</h3>
       <div class="sub">1. Install the free <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>.
@@ -399,7 +399,7 @@ function applyLook() {
   }
   // Mica only in the app's own window on Windows 11: in a browser (or on a phone) there is no backdrop
   root.classList.toggle("mica", !!(PY() && S.mica_supported && st.mica && root.dataset.look === "win11"));
-  if (before !== root.dataset.look + root.className) renderAll();     // the waveforms use the look's colours
+  if (before !== root.dataset.look + root.className) renderAll();     // the waveforms use the look's colors
 }
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 darkQuery.addEventListener("change", () => {          // Windows switched light/dark mode
@@ -432,7 +432,7 @@ async function renderBar() {
   $("volv").textContent = st.volume + "%";
   const cable = d.outputs.some(n => /cable input/i.test(n));
   $("hint").textContent = S.sounds.length === 0 ? "" :
-    "Click a pad to play it (again to layer another copy); ⋯ to trim, set a hotkey or colour. Drag pads to reorder, drop audio files anywhere to add them." +
+    "Click a pad to play it (again to layer another copy); ⋯ to trim, set a hotkey or color. Drag pads to reorder, drop audio files anywhere to add them." +
     (cable && !/cable input/i.test(st.output || "") ? " Tip: set “Plays on” to CABLE Input to send sounds to Discord (see ⚙)." : "");
 }
 function fillSelect(sel, opts, value) {
@@ -725,7 +725,7 @@ function fillSettings() {
   const transOff = S.mica_supported && PY() && win11 && !S.transparency;
   $("sMicaInfo").textContent = !S.mica_supported ? "Mica needs Windows 11." :
     !PY() ? "Mica only works in the app's own window." : !win11 ? "Mica is part of the Windows 11 look." :
-    transOff ? "⚠ Transparency effects are off in Windows, so Mica shows as a plain colour. Turn on Transparency effects in Windows Settings ▸ Personalization ▸ Colors." :
+    transOff ? "⚠ Transparency effects are off in Windows, so Mica shows as a plain color. Turn on Transparency effects in Windows Settings ▸ Personalization ▸ Colors." :
     "Mica needs Windows' Transparency effects, which are on. Turning Mica on takes full effect after restarting the app.";
   $("sMicaInfo").classList.toggle("warn", !!transOff);
   $("sTransRow").hidden = !(transOff && PY() && PY().open_colors);
@@ -752,7 +752,7 @@ function fillSettings() {
 $("sLook").onchange = async (e) => { await api("settings", { look: e.target.value }); await refresh(); fillSettings(); };
 $("sMica").onchange = async (e) => {
   await api("settings", { mica: e.target.checked }); await refresh(); fillSettings();
-  if (e.target.checked && !S.transparency) toast("Turn on Transparency effects in Windows' colour settings to see Mica");
+  if (e.target.checked && !S.transparency) toast("Turn on Transparency effects in Windows' color settings to see Mica");
 };
 $("sColors").onclick = () => { if (PY() && PY().open_colors) PY().open_colors(); };
 $("sMonVol").addEventListener("change", (e) => api("settings", { monitor_volume: +e.target.value }));
