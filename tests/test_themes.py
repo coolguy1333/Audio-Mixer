@@ -1,0 +1,98 @@
+import os
+import re
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import amx_themes as th  # noqa: E402
+
+# Read the real templates without importing the GTK modules.
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+
+
+def _template(path, name):
+    src = open(os.path.join(ROOT, path)).read()
+    start = src.index(f'{name} = """') + len(f'{name} = """')
+    return src[start:src.index('"""', start)]
+
+
+TEMPLATE = _template("audio_mixer.py", "CSS") + _template("amx_effects.py", "RACK_CSS")
+
+
+class Themes(unittest.TestCase):
+    def test_every_theme_fills_every_placeholder(self):
+        for tid in th.THEMES:
+            for css_vars in (False, True):
+                css, got, acc = th.render(TEMPLATE, tid, css_vars=css_vars)
+                self.assertEqual(got, tid)
+                self.assertNotIn("$", css, tid)
+                self.assertTrue(th.valid_hex(acc))
+
+    def test_classic_keeps_the_original_colours(self):
+        css, _t, acc = th.render(TEMPLATE)
+        self.assertEqual(acc, "#35aef5")
+        for frag in (".sidebar-pane { background: #1a1a1a; }", ".tile { background: #3a3a3a;",
+                     ".deck-popout { background: #111113; }", "rgba(53,174,245,0.28)"):
+            self.assertIn(frag, css)
+        self.assertNotIn("window_bg_color", css)       # classic leaves libadwaita's own palette alone
+
+    def test_desktop_themes_restyle_libadwaita(self):
+        css, _t, _a = th.render(TEMPLATE, "breeze-light", css_vars=True)
+        self.assertIn("@define-color window_bg_color #eff0f1;", css)
+        self.assertIn("--window-bg-color: #eff0f1;", css)
+        self.assertIn("--accent-bg-color: #3daee9;", css)
+
+    def test_variants_and_labels(self):
+        for tid, t in self.items():
+            self.assertIn(t["scheme"], ("dark", "light"))
+            self.assertIn(t["family"], th.FAMILIES)
+            self.assertTrue(th.theme_label(tid))
+            for k, v in t.items():
+                if k.startswith(("bg", "cell", "tile", "view", "sidebar", "accent", "fg")):
+                    self.assertTrue(th.valid_hex(v), f"{tid}.{k}={v}")
+
+    def items(self):
+        return th.THEMES.items()
+
+    def test_accent_choice(self):
+        t = th.THEMES["yaru-dark"]
+        self.assertEqual(th.accent_for(t, None), "#e95420")
+        self.assertEqual(th.accent_for(t, "#ABCDEF"), "#abcdef")
+        self.assertEqual(th.accent_for(t, th.SYSTEM, "#112233"), "#112233")
+        self.assertEqual(th.accent_for(t, th.SYSTEM, None), "#e95420")   # no desktop accent: theme's own
+
+    def test_bad_accent_never_reaches_css(self):
+        for bad in ("red; } * { color: red", "#12345", "#1234567", "url(x)", 5, ["#ffffff"]):
+            css, _t, acc = th.render(TEMPLATE, "amx", bad)
+            self.assertEqual(acc, "#35aef5")
+            self.assertNotIn("url(", css)
+        css, _t, _a = th.render(TEMPLATE, "not-a-theme; }")
+        self.assertNotIn("not-a-theme", css)
+
+    def test_accent_text_colour_contrasts(self):
+        self.assertEqual(th.on_color("#ffffff"), "#000000")
+        self.assertEqual(th.on_color("#1a1a1a"), "#ffffff")
+        tok = th.tokens(th.THEMES["adwaita-light"], "#f6d32d")      # yellow on white: darkened for text
+        self.assertLess(th.luminance(tok["accent_text"]), th.luminance("#f6d32d"))
+
+    def test_match_my_desktop(self):
+        cases = {"KDE": "breeze", "GNOME": "adwaita", "ubuntu:GNOME": "yaru", "X-Cinnamon": "mint",
+                 "XFCE": "greybird", "Pantheon": "elementary", "COSMIC": "cosmic", "": "amx", "Sway": "amx"}
+        for desk, fam in cases.items():
+            self.assertEqual(th.desktop_family({"XDG_CURRENT_DESKTOP": desk}, "linux"), fam, desk)
+        self.assertEqual(th.desktop_family({}, "win32"), "windows")
+        self.assertEqual(th.desktop_family({}, "darwin"), "macos")
+        env = {"XDG_CURRENT_DESKTOP": "KDE"}
+        self.assertEqual(th.resolve(th.AUTO, True, env, "linux"), "breeze-dark")
+        self.assertEqual(th.resolve(th.AUTO, False, env, "linux"), "breeze-light")
+        self.assertEqual(th.resolve(th.AUTO, False, {}, "linux"), "amx")
+
+    def test_hex_round_trip(self):
+        for c in ("#000000", "#ffffff", "#35aef5"):
+            self.assertEqual(th.rgb_hex(th.hex_rgb(c)), c)
+        self.assertEqual(th.mix("#000000", "#ffffff", 0.5), "#808080")
+        self.assertTrue(re.match(r"rgba\(\d+,\d+,\d+,0\.5\)", th.rgba("#35aef5", 0.5)))
+
+
+if __name__ == "__main__":
+    unittest.main()
