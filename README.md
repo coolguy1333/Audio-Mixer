@@ -74,7 +74,7 @@ A profile is a whole mixer setup: channels, levels, mutes, routing and effects. 
 
 ### Themes and accent colour
 
-**Settings ▸ Appearance** picks the window's look. Besides the mixer's own classic dark look there are dark and light themes modelled on desktop environments: Adwaita (GNOME), Breeze (KDE Plasma), Yaru (Ubuntu), Mint-Y (Cinnamon), Greybird (Xfce), elementary (Pantheon), COSMIC (Pop!_OS), Windows 11 and macOS. **Match my desktop** picks the theme for the desktop you're running and follows its dark/light setting. The **accent colour** (sliders, highlights, switches, buttons and the deck's lit keys) can follow the theme, follow your desktop's accent (libadwaita 1.6+), be one of the presets, or any colour you pick. The deck keeps its dark hardware look in every theme.
+**Settings ▸ Appearance** picks the window's look. Besides the mixer's own classic dark look there are dark and light themes modelled on desktop environments: Adwaita (GNOME), Breeze (KDE Plasma), Yaru (Ubuntu), Mint-Y (Cinnamon), Greybird (Xfce), elementary (Pantheon), COSMIC (Pop!_OS), Windows 11, macOS, and Material You (Google's Material 3, with its rounder cards and pill-shaped buttons). **Match my desktop** picks the theme for the desktop you're running and follows its dark/light setting. The **accent colour** (sliders, highlights, switches, buttons and the deck's lit keys) can follow the theme, follow your desktop's accent (libadwaita 1.6+), be one of the presets, or a custom colour: click the colour wheel at the end of the swatches to pick one, or type a code like `#ff8800` into **Custom colour code**. Your last six custom colours stay in the row as swatches (the clear button forgets them). The deck keeps its dark hardware look in every theme.
 
 ### More
 

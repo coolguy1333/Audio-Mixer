@@ -1303,16 +1303,16 @@ def save_config(cfg):
 CSS = """
 .sidebar-pane { background: $sidebar; }
 .side-head { font-size: 15px; font-weight: 600; padding: 6px 4px; }
-.navbtn { padding: 9px 12px; border-radius: 6px; background: transparent; }
+.navbtn { padding: 9px 12px; border-radius: $nav_radius; background: transparent; }
 .navbtn:hover { background: $hover; }
 .navbtn:checked { background: $checked; box-shadow: inset 3px 0 0 $accent; }
-.devbtn { padding: 8px 12px; border-radius: 6px; background: transparent; }
+.devbtn { padding: 8px 12px; border-radius: $nav_radius; background: transparent; }
 .devbtn:hover { background: $hover; }
-.cell, .mixhead { background: $cell; border-radius: 6px; padding: 10px 12px; }
+.cell, .mixhead { background: $cell; border-radius: $radius; padding: 10px 12px; }
 .mixhead:hover { background: $cell_hover; }
-.cell-empty { background: $cell_empty; border-radius: 6px; min-height: 40px; }
+.cell-empty { background: $cell_empty; border-radius: $radius; min-height: 40px; }
 .cell-empty:hover { background: $cell_empty_hover; }
-.tile { background: $tile; border-radius: 8px; min-width: 56px; min-height: 56px; }
+.tile { background: $tile; border-radius: $tile_radius; min-width: 56px; min-height: 56px; }
 .tile:hover { background: $tile_hover; }
 .bigtile { background: $tile; border-radius: 28px; min-width: 220px; min-height: 220px; }
 .dlg-name { font-size: 20px; font-weight: 600; min-height: 44px; }
@@ -1340,7 +1340,7 @@ scale.plain slider { background: $accent; min-width: 18px; min-height: 18px; }
 .sb-pad { padding: 10px 12px; }
 .sb-pad:hover { background: $cell_hover; }
 .dimbtn:hover { opacity: 1; }
-"""
+$extra_css"""
 
 
 class Meter(Gtk.DrawingArea):
@@ -1369,7 +1369,7 @@ class Meter(Gtk.DrawingArea):
         th = 6
         y = (h - th) / 2
         self._rr(cr, 0, y, w, th, th / 2)
-        cr.set_source_rgb(0.28, 0.28, 0.28)
+        cr.set_source_rgb(*TROUGH)               # follows the theme (lighter on light themes)
         cr.fill_preserve()
         cr.clip()
         if self.level > 0:
@@ -2003,6 +2003,7 @@ def fx_choices(obj):
             out.append((f"Rack: {fxm.RACK[u['type']]['title']}", "rack:" + u["type"]))
     return out
 BLUE, RED, GREY = (0.208, 0.682, 0.961), (1.0, 0.42, 0.42), (0.55, 0.55, 0.55)
+TROUGH = (0.28, 0.28, 0.28)       # level-meter track; App.apply_theme sets both this and BLUE
 DECK_COLORS = [("Automatic", None), ("Blue", "#35aef5"), ("White", "#eeeeee"), ("Green", "#73d95a"),
                ("Yellow", "#fad94d"), ("Orange", "#ff9940"), ("Red", "#ff6b6b"), ("Pink", "#ff80bf"),
                ("Purple", "#b880ff")]
@@ -5283,7 +5284,7 @@ class App(Adw.Application):
 
     def apply_theme(self):
         """(Re)build the stylesheet from the configured theme and accent; safe to call any time."""
-        global BLUE
+        global BLUE, TROUGH
         theme_id, accent = self._look()
         sm = Adw.StyleManager.get_default()
         self._applying = True
@@ -5306,6 +5307,7 @@ class App(Adw.Application):
         else:
             self.css.load_from_data(css.encode())
         BLUE = amx_themes.hex_rgb(acc)                 # cairo-drawn deck keys and meters follow the accent
+        TROUGH = amx_themes.hex_rgb(amx_themes.THEMES[tid]["trough"])
 
         def redraw(w):
             w.queue_draw()

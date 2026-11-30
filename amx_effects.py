@@ -1056,7 +1056,7 @@ def save_presets(d):
 
 
 RACK_CSS = """
-.rack-unit { background: linear-gradient(180deg, $rack_top, $rack_bottom); border-radius: 10px;
+.rack-unit { background: linear-gradient(180deg, $rack_top, $rack_bottom); border-radius: $rack_radius;
   border: 1px solid $rack_border; padding: 8px 12px 10px 8px; }
 .rack-unit.off { opacity: .55; }
 .rack-grip { opacity: .5; }

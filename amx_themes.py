@@ -74,7 +74,14 @@ FAMILIES = {
     "cosmic": ("COSMIC", "Pop!_OS"),
     "windows": ("Windows 11", "Windows"),
     "macos": ("macOS", "macOS"),
+    "material": ("Material You", "Android / Google"),
 }
+
+# Material 3: big rounded cards, pill-shaped navigation and buttons.
+_MATERIAL = dict(radius="16px", tile_radius="16px", nav_radius="999px", rack_radius="16px",
+                 extra_css="button.suggested-action, button.destructive-action, button.pill,\n"
+                           "button.text-button:not(.flat) { border-radius: 999px; }\n"
+                           ".navbtn:checked { background: $accent_faint; box-shadow: none; }\n")
 
 
 def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
@@ -94,6 +101,8 @@ def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
         "popout": mix(bg, "#000000", 0.45) if dark else mix(bg, "#000000", 0.04),
         "rack_top": mix(cell, ink, 0.03), "rack_bottom": cell, "rack_border": mix(cell, ink, 0.1),
         "danger": "#ff6b6b" if dark else "#e01b24",
+        "trough": "#474747" if dark else mix(cell, "#000000", 0.14),
+        "radius": "6px", "tile_radius": "8px", "nav_radius": "6px", "rack_radius": "10px", "extra_css": "",
         "adw": True,     # also restyle libadwaita's own widgets (window, sidebar, cards, popovers)
     }
     t.update(over)
@@ -143,6 +152,13 @@ THEMES = {
                          cell="#2c2c2e", fg="#dfdfdf", accent="#0a84ff"),
     "macos-light": _theme("macos", "light", bg="#f5f5f7", sidebar="#e8e8ea", view="#ffffff",
                           cell="#ffffff", fg="#1d1d1f", accent="#007aff", tile="#e8e8ea", tile_hover="#dcdcde"),
+    # Material 3 baseline scheme (surface / surface-container tones, primary #6750a4).
+    "material-dark": _theme("material", "dark", bg="#141218", sidebar="#1d1b20", view="#141218",
+                            cell="#211f26", fg="#e6e0e9", accent="#d0bcff", tile="#2b2930", tile_hover="#36343b",
+                            checked="rgba(208,188,255,0.16)", danger="#f2b8b5", **_MATERIAL),
+    "material-light": _theme("material", "light", bg="#fef7ff", sidebar="#f7f2fa", view="#fef7ff",
+                             cell="#f3edf7", fg="#1d1b20", accent="#6750a4", tile="#ece6f0", tile_hover="#e6e0e9",
+                             checked="rgba(103,80,164,0.12)", danger="#b3261e", **_MATERIAL),
 }
 
 
@@ -185,6 +201,28 @@ def resolve(theme_id, prefer_dark=True, env=None, platform=None):
     return DEFAULT_THEME
 
 
+MAX_RECENT = 6
+
+
+def remember_custom(cfg, hx):
+    """Keep the last few custom accents (newest first) so they can be picked again with one click."""
+    if not valid_hex(hx):
+        return
+    hx = hx.lower()
+    preset = {h for _n, h in ACCENTS}
+    old = [c for c in cfg.get("custom_accents", []) if valid_hex(c) and c.lower() != hx]
+    if hx not in preset:
+        cfg["custom_accents"] = ([hx] + old)[:MAX_RECENT]
+
+
+def parse_hex(text):
+    """'#abc', 'abc', '#aabbcc' or 'AABBCC' -> '#aabbcc', else None."""
+    t = (text or "").strip().lstrip("#")
+    if re.fullmatch(r"[0-9a-fA-F]{3}", t):
+        t = "".join(ch * 2 for ch in t)
+    return f"#{t.lower()}" if re.fullmatch(r"[0-9a-fA-F]{6}", t) else None
+
+
 def accent_for(theme, accent, system_accent=None):
     """The accent colour to use: a chosen '#rrggbb', the desktop's, or the theme's own."""
     if accent == SYSTEM and valid_hex(system_accent):
@@ -204,6 +242,7 @@ def tokens(theme, accent):
         mix(accent, "#000000", 0.3) if not dark and lum > 0.45 else accent
     t.update(accent=accent, accent_text=text, accent_fg=on_color(accent),
              accent_soft=rgba(accent, 0.28), accent_faint=rgba(accent, 0.15))
+    t["extra_css"] = string.Template(t["extra_css"]).safe_substitute(t)    # extras may use tokens too
     return t
 
 
