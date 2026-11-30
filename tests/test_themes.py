@@ -147,6 +147,15 @@ class Themes(unittest.TestCase):
         self.assertNotIn("headerbar", th.render(TEMPLATE)[0])               # classic keeps its title bar
         self.assertNotIn("background: ", "".join(c for c, _l in th.CONTROLS.values()))   # would hide the icons
 
+    def test_theme_fonts(self):
+        css = th.render(TEMPLATE, "yaru-dark")[0]
+        self.assertIn('font-family: "Ubuntu Sans", "Ubuntu", sans-serif;', css)
+        self.assertNotIn("font-family", th.render(TEMPLATE, "yaru-dark", fonts=False)[0])
+        self.assertNotIn("font-family", th.render(TEMPLATE)[0])               # classic keeps the system font
+        self.assertEqual(th.font_in_use("windows", ["Noto Sans", "open sans"]), "Open Sans")
+        self.assertIsNone(th.font_in_use("macos", ["Noto Sans"]))
+        self.assertEqual(set(th.FONTS), set(th.FAMILIES) - {"amx"})
+
     def test_custom_colour_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")

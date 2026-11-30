@@ -5346,7 +5346,8 @@ class App(Adw.Application):
                 prefer_dark = True
             css, tid, acc = amx_themes.render(CSS + fxm.RACK_CSS, theme_id, accent, prefer_dark=prefer_dark,
                                               system_accent=self.system_accent(),
-                                              css_vars=(Gtk.get_major_version(), Gtk.get_minor_version()) >= (4, 16))
+                                              css_vars=(Gtk.get_major_version(), Gtk.get_minor_version()) >= (4, 16),
+                                              fonts=(self.eng.cfg if self.eng else {}).get("theme_fonts", True))
             dark = amx_themes.THEMES[tid]["scheme"] == "dark"
             if theme_id != amx_themes.AUTO or dark != sm.get_dark():
                 sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)

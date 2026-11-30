@@ -190,6 +190,36 @@ TITLEBAR = {
 }
 
 
+# Each desktop's interface font, then close stand-ins. Fonts that aren't installed are skipped,
+# and the system font is the last resort, so a missing font never breaks anything.
+FONTS = {
+    "adwaita": ["Adwaita Sans", "Cantarell", "Inter"],
+    "breeze": ["Noto Sans"],
+    "yaru": ["Ubuntu Sans", "Ubuntu"],
+    "mint": ["Ubuntu", "Noto Sans"],
+    "greybird": ["Noto Sans", "DejaVu Sans"],
+    "elementary": ["Inter", "Open Sans"],
+    "cosmic": ["Open Sans", "Fira Sans"],
+    "windows": ["Segoe UI Variable Text", "Segoe UI", "Selawik", "Open Sans"],
+    "macos": ["SF Pro Text", "SF Pro", ".AppleSystemUIFont", "Helvetica Neue", "Inter"],
+    "material": ["Google Sans Text", "Google Sans", "Roboto Flex", "Roboto"],
+}
+
+
+def font_css(family):
+    fonts = FONTS.get(family)
+    if not fonts:
+        return ""
+    names = ", ".join(f'"{f}"' for f in fonts)
+    return f"window, popover, tooltip {{ font-family: {names}, sans-serif; }}\n"
+
+
+def font_in_use(family, installed):
+    """The first of the theme's fonts that is installed (from a list of family names), else None."""
+    have = {f.lower() for f in installed}
+    return next((f for f in FONTS.get(family, []) if f.lower() in have), None)
+
+
 def titlebar_css(family):
     tb = TITLEBAR.get(family)
     if not tb:
@@ -449,7 +479,7 @@ def adw_css(theme, tok, css_vars):
 
 
 def render(template, theme_id=DEFAULT_THEME, accent=None, *, prefer_dark=True, system_accent=None,
-           css_vars=False, env=None, platform=None):
+           css_vars=False, env=None, platform=None, fonts=True):
     """-> (css text, resolved theme id, accent hex)."""
     tid = resolve(theme_id, prefer_dark, env, platform)
     theme = THEMES[tid]
@@ -460,4 +490,6 @@ def render(template, theme_id=DEFAULT_THEME, accent=None, *, prefer_dark=True, s
     untouched = not theme.get("adw", True) and not valid_hex(accent) and \
         not (accent == SYSTEM and valid_hex(system_accent))
     css = ("" if untouched else adw_css(theme, tok, css_vars)) + string.Template(template).safe_substitute(tok)
+    if fonts:
+        css += font_css(theme["family"])
     return css, tid, acc
