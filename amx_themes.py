@@ -77,11 +77,65 @@ FAMILIES = {
     "material": ("Material You", "Android / Google"),
 }
 
-# Material 3: big rounded cards, pill-shaped navigation and buttons.
-_MATERIAL = dict(radius="16px", tile_radius="16px", nav_radius="999px", rack_radius="16px",
-                 extra_css="button.suggested-action, button.destructive-action, button.pill,\n"
-                           "button.text-button:not(.flat) { border-radius: 999px; }\n"
-                           ".navbtn:checked { background: $accent_faint; box-shadow: none; }\n")
+def _shape(radius, tile, nav, rack, *, button=None, nav_checked=None, card=None, lists=None, extra=""):
+    """A family's shapes: corner radii plus a few rules for buttons, the sidebar and cards.
+    Rule text may use $tokens (accent, border, ...); they are filled in with the colours."""
+    css = ""
+    if button:
+        css += ("button.suggested-action, button.destructive-action, button.pill,\n"
+                f"button.text-button:not(.flat) {{ border-radius: {button}; }}\n")
+    if nav_checked:
+        css += f".navbtn:checked {{ {nav_checked} }}\n"
+    if card:
+        css += f".cell, .mixhead, .rack-unit {{ {card} }}\n"
+    if lists:                                     # libadwaita's boxed lists (the Settings groups)
+        css += (f"list.boxed-list {{ border-radius: {lists}; }}\n"
+                f"list.boxed-list > row:first-child {{ border-top-left-radius: {lists}; "
+                f"border-top-right-radius: {lists}; }}\n"
+                f"list.boxed-list > row:last-child {{ border-bottom-left-radius: {lists}; "
+                f"border-bottom-right-radius: {lists}; }}\n")
+    return dict(radius=radius, tile_radius=tile, nav_radius=nav, rack_radius=rack, extra_css=css + extra)
+
+
+# Each desktop's shapes, approximated. The classic look ("amx") keeps the template's own.
+SHAPES = {
+    # GNOME: 12px cards, plain grey selection in the sidebar (no bar).
+    "adwaita": _shape("12px", "12px", "6px", "12px", nav_checked="box-shadow: none;"),
+    # KDE Plasma: small, crisp corners, outlined cards, selection tinted and outlined in the accent.
+    "breeze": _shape("4px", "4px", "3px", "4px", button="3px", lists="4px",
+                     nav_checked="background: $accent_faint; box-shadow: inset 0 0 0 1px $accent;",
+                     card="box-shadow: inset 0 0 0 1px $border;"),
+    # Ubuntu: medium corners, accent-tinted selection.
+    "yaru": _shape("8px", "8px", "6px", "8px", button="6px", lists="8px",
+                   nav_checked="background: $accent_faint; box-shadow: none;"),
+    # Cinnamon: modest corners, selection filled with the accent.
+    "mint": _shape("4px", "6px", "4px", "6px", button="4px", lists="6px",
+                   nav_checked="background: $accent; color: $accent_fg; box-shadow: none;"),
+    # Xfce: almost square, bordered, with Greybird's glossy accent gradient on the selection.
+    "greybird": _shape("3px", "3px", "2px", "3px", button="3px", lists="3px",
+                       nav_checked="background: linear-gradient(180deg, $accent_hi, $accent); color: $accent_fg; "
+                                   "box-shadow: inset 0 0 0 1px $accent_lo;",
+                       card="box-shadow: inset 0 0 0 1px $border;"),
+    # Pantheon: soft cards that float on a light shadow.
+    "elementary": _shape("8px", "10px", "6px", "8px", button="6px", lists="8px",
+                         nav_checked="box-shadow: none;",
+                         card="box-shadow: 0 1px 3px rgba(0,0,0,0.18), 0 0 0 1px $border;",
+                         extra="button.suggested-action { box-shadow: 0 1px 2px rgba(0,0,0,0.25); }\n"),
+    # COSMIC: generously rounded, pill buttons, accent-coloured selection text.
+    "cosmic": _shape("12px", "12px", "12px", "12px", button="999px", lists="12px",
+                     nav_checked="background: $accent_faint; color: $accent_text; box-shadow: none;"),
+    # Windows 11: 8px cards with a hairline border, 4px buttons, a short accent bar on the selection.
+    "windows": _shape("8px", "8px", "4px", "8px", button="4px", lists="8px",
+                      nav_checked="background: $checked; box-shadow: inset 3px 0 0 $accent;",
+                      card="box-shadow: inset 0 0 0 1px $border;"),
+    # macOS: soft 10px cards, rounded-rectangle sidebar selection, 6px buttons.
+    "macos": _shape("10px", "10px", "6px", "10px", button="6px", lists="10px",
+                    nav_checked="background: $checked; box-shadow: none;",
+                    card="box-shadow: 0 0 0 1px $border;"),
+    # Material 3: big rounded cards, pill-shaped navigation and buttons.
+    "material": _shape("16px", "16px", "999px", "16px", button="999px", lists="16px",
+                       nav_checked="background: $accent_faint; box-shadow: none;"),
+}
 
 
 def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
@@ -103,8 +157,10 @@ def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
         "danger": "#ff6b6b" if dark else "#e01b24",
         "trough": "#474747" if dark else mix(cell, "#000000", 0.14),
         "radius": "6px", "tile_radius": "8px", "nav_radius": "6px", "rack_radius": "10px", "extra_css": "",
+        "border": rgba(ink, 0.1 if dark else 0.12),
         "adw": True,     # also restyle libadwaita's own widgets (window, sidebar, cards, popovers)
     }
+    t.update(SHAPES.get(family, {}))
     t.update(over)
     return t
 
@@ -155,10 +211,10 @@ THEMES = {
     # Material 3 baseline scheme (surface / surface-container tones, primary #6750a4).
     "material-dark": _theme("material", "dark", bg="#141218", sidebar="#1d1b20", view="#141218",
                             cell="#211f26", fg="#e6e0e9", accent="#d0bcff", tile="#2b2930", tile_hover="#36343b",
-                            checked="rgba(208,188,255,0.16)", danger="#f2b8b5", **_MATERIAL),
+                            checked="rgba(208,188,255,0.16)", danger="#f2b8b5"),
     "material-light": _theme("material", "light", bg="#fef7ff", sidebar="#f7f2fa", view="#fef7ff",
                              cell="#f3edf7", fg="#1d1b20", accent="#6750a4", tile="#ece6f0", tile_hover="#e6e0e9",
-                             checked="rgba(103,80,164,0.12)", danger="#b3261e", **_MATERIAL),
+                             checked="rgba(103,80,164,0.12)", danger="#b3261e"),
 }
 
 
@@ -241,7 +297,8 @@ def tokens(theme, accent):
     text = mix(accent, "#ffffff", 0.35) if dark and lum < 0.12 else \
         mix(accent, "#000000", 0.3) if not dark and lum > 0.45 else accent
     t.update(accent=accent, accent_text=text, accent_fg=on_color(accent),
-             accent_soft=rgba(accent, 0.28), accent_faint=rgba(accent, 0.15))
+             accent_soft=rgba(accent, 0.28), accent_faint=rgba(accent, 0.15),
+             accent_hi=mix(accent, "#ffffff", 0.18), accent_lo=mix(accent, "#000000", 0.2))
     t["extra_css"] = string.Template(t["extra_css"]).safe_substitute(t)    # extras may use tokens too
     return t
 

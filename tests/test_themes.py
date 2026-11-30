@@ -98,6 +98,16 @@ class Themes(unittest.TestCase):
         classic, _t, _a = th.render(TEMPLATE)
         self.assertIn(".cell, .mixhead { background: #2b2b2b; border-radius: 6px;", classic)
 
+    def test_each_desktop_has_its_own_shapes(self):
+        looks = {}
+        for tid, t in th.THEMES.items():
+            if t["family"] == "amx":
+                continue
+            looks.setdefault(t["family"], (t["radius"], t["nav_radius"], t["extra_css"]))
+        classic = (th.THEMES["amx"]["radius"], th.THEMES["amx"]["nav_radius"], th.THEMES["amx"]["extra_css"])
+        self.assertNotIn(classic, looks.values())
+        self.assertEqual(len(set(looks.values())), len(looks))      # no two families look alike
+
     def test_custom_colour_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")
