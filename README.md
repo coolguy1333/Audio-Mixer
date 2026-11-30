@@ -158,9 +158,15 @@ sh opendeck/install.sh
 
 Restart OpenDeck afterwards. The plugin talks to the mixer through a local socket at `$XDG_RUNTIME_DIR/audio-mixer.sock`, which takes JSON lines. The protocol is documented in `ControlServer` in `audio_mixer.py`.
 
-## Releasing
+## Releases
 
-Change the version in `VERSION` and push to `main`. The **Release** workflow then tests and builds the Linux download (`packaging/linux/make-tarball.sh`, which it also installs and runs) and the Windows `.exe`, and publishes both as release `v<version>`, using `RELEASE_NOTES.md` as the text. Pushing without changing `VERSION` publishes nothing.
+Versions are `vMAJOR.MINOR.PATCH` and are made by [release-please](https://github.com/googleapis/release-please) from commit messages:
+
+- Start every commit message and PR title with `fix:` (raises PATCH) or `feat:` (raises MINOR); use `feat!:` or a `BREAKING CHANGE:` footer for breaking changes (raises MAJOR). `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `perf:` and `build:` are allowed too and don't make a release on their own. A check on every PR enforces this.
+- Merge PRs with a **merge commit**, not squash, so every commit on the branch reaches `main` as written.
+- release-please keeps one release PR open with the next version and `CHANGELOG.md`. Merge it when you want to ship: that updates `VERSION`, tags `vX.Y.Z`, publishes the release, and the **Release** workflow attaches the Linux download and the Windows `.exe` to it.
+
+Don't edit `VERSION` or `CHANGELOG.md` by hand.
 
 ## Development
 
