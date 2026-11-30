@@ -5346,7 +5346,7 @@ class App(Adw.Application):
     # ------------------------------------------------------------------ appearance
     def _look(self):
         cfg = self.eng.cfg if self.eng else {}
-        return cfg.get("theme", amx_themes.DEFAULT_THEME), cfg.get("accent")
+        return cfg.get("theme", amx_themes.DEFAULT_THEME), amx_themes.chosen_accent(cfg)
 
     def _theme_follows_system(self):
         return self._look()[0] == amx_themes.AUTO and not getattr(self, "_applying", False)
@@ -5428,7 +5428,7 @@ class App(Adw.Application):
             css, tid, acc = amx_themes.render(CSS + fxm.RACK_CSS, theme_id, accent, prefer_dark=prefer_dark,
                                               system_accent=self.system_accent(),
                                               css_vars=(Gtk.get_major_version(), Gtk.get_minor_version()) >= (4, 16),
-                                              fonts=(self.eng.cfg if self.eng else {}).get("theme_fonts", True))
+                                              fonts=amx_themes.theme_fonts_on(self.eng.cfg if self.eng else {}))
             dark = amx_themes.THEMES[tid]["scheme"] == "dark"
             if theme_id != amx_themes.AUTO or dark != sm.get_dark():
                 sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)

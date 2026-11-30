@@ -1668,10 +1668,10 @@ class SettingsPage(Gtk.Box):
         """Offer to download a theme's real font when it's missing and can't be bundled.
         Shown once per theme family unless the user asks (the "Get the font" button)."""
         win, cfg, app = self.win, self.win.cfg, self.win.app
-        if not cfg.get("theme_fonts", True) and not always:
+        if not amx_themes.theme_fonts_on(cfg) and not always:
             return
         get = amx_themes.font_to_download(family, app.fonts())
-        skipped = cfg.setdefault("font_prompt_skip", [])
+        skipped = amx_themes.prompt_skips(cfg)
         if not get or (family in skipped and not always):
             return
         font, url, note = get
@@ -1734,7 +1734,7 @@ class SettingsPage(Gtk.Box):
                    f"{wanted} isn't installed, so it uses {font}, the closest one you have" if font else
                    f"{wanted} isn't installed, so it uses your system font")
             fr = Adw.SwitchRow(title="Use the theme's font", subtitle=sub, subtitle_lines=2,
-                               active=cfg.get("theme_fonts", True))
+                               active=amx_themes.theme_fonts_on(cfg))
 
             def set_fonts(r, _p):
                 cfg["theme_fonts"] = r.get_active()
@@ -1748,7 +1748,7 @@ class SettingsPage(Gtk.Box):
                 gb.connect("clicked", lambda _b, fam=theme["family"]: self.font_popup(fam, always=True))
                 fr.add_suffix(gb)
             g.add(fr)
-        accent = cfg.get("accent")
+        accent = amx_themes.chosen_accent(cfg)
         sys_acc = app.system_accent()
         choices = [("Theme default", None, theme["accent"])]
         if sys_acc:
