@@ -5,6 +5,13 @@ name: Conventional commits
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+    # release-please's release PRs change only these three files. That PR is opened by a workflow with
+    # GITHUB_TOKEN, and GitHub doesn't run workflows for events a GITHUB_TOKEN caused (so workflows can't
+    # trigger each other in a loop): the runs it created never got a job and were marked failed when the
+    # PR closed. With these paths ignored, a release PR gets no runs at all instead of failed ones. The
+    # release commit is still tested: CI runs on the push to main, and release.yml tests both downloads.
+    # (A PR is skipped only when every file it changes is in this list: any other change still runs.)
+    paths-ignore: ["CHANGELOG.md", "VERSION", ".release-please-manifest.json"]
 
 permissions:
   pull-requests: read
