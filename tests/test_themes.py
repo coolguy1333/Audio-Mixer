@@ -34,7 +34,10 @@ class Themes(unittest.TestCase):
         for frag in (".sidebar-pane { background: #1a1a1a; }", ".tile { background: #3a3a3a;",
                      ".deck-popout { background: #111113; }", "rgba(53,174,245,0.28)"):
             self.assertIn(frag, css)
-        self.assertNotIn("window_bg_color", css)       # classic leaves libadwaita's own palette alone
+        self.assertNotIn("@define-color", css)         # classic leaves libadwaita's widgets alone, like before
+        css, _t, _a = th.render(TEMPLATE, "amx", "#9141ac", css_vars=True)
+        self.assertIn("@define-color accent_bg_color #9141ac;", css)   # unless an accent is chosen
+        self.assertNotIn("window_bg_color", css)
 
     def test_desktop_themes_restyle_libadwaita(self):
         css, _t, _a = th.render(TEMPLATE, "breeze-light", css_vars=True)
