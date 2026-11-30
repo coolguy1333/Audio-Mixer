@@ -134,6 +134,19 @@ class Themes(unittest.TestCase):
         self.assertIsNone(th.THEMES["breeze-dark"]["layout"])                # keeps the desktop's own order
         self.assertNotIn("windowcontrols", th.render(TEMPLATE)[0])           # classic untouched
 
+    def test_title_bar_sizes_and_icons(self):
+        icons = os.path.join(ROOT, "assets", "icons", "hicolor", "scalable", "actions")
+        heights = set()
+        for fam, tb in th.TITLEBAR.items():
+            heights.add(tb["height"])
+            css = th.titlebar_css(fam)
+            self.assertIn(f"min-height: {tb['height']}px", css)
+            for name in re.findall(r'-gtk-icontheme\("([^"]+)"\)', css):
+                self.assertTrue(os.path.exists(os.path.join(icons, name + ".svg")), name)
+        self.assertGreater(len(heights), 4)
+        self.assertNotIn("headerbar", th.render(TEMPLATE)[0])               # classic keeps its title bar
+        self.assertNotIn("background: ", "".join(c for c, _l in th.CONTROLS.values()))   # would hide the icons
+
     def test_custom_colour_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")
