@@ -108,6 +108,16 @@ class Themes(unittest.TestCase):
         self.assertNotIn(classic, looks.values())
         self.assertEqual(len(set(looks.values())), len(looks))      # no two families look alike
 
+    def test_desktop_accent_is_exact(self):
+        self.assertEqual(th.portal_accent((0.2, 0.4, 0.8)), "#3366cc")
+        for unset in ((-1, -1, -1), (2, 0, 0), None, "x", (0.1, 0.2)):
+            self.assertIsNone(th.portal_accent(unset))
+        kde = "[General]\nAccentColor=29,63,140\n[Colors:Selection]\nBackgroundNormal=61,174,233\n"
+        self.assertEqual(th.kde_accent(kde), "#1d3f8c")
+        self.assertEqual(th.kde_accent("[Colors:Selection]\nBackgroundNormal=61,174,233,255\n"), "#3daee9")
+        self.assertIsNone(th.kde_accent("[General]\nAccentColor=red\n"))
+        self.assertIsNone(th.kde_accent(""))
+
     def test_custom_colour_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")
