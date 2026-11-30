@@ -142,38 +142,73 @@ SHAPES = {
 # desktop's own order and side; "close,minimize,maximize:" puts them on the left like macOS.
 _CTL = "windowcontrols > button"
 CONTROLS = {
-    "breeze": (f"{_CTL} > image {{ background: none; }}\n"
-               f"{_CTL}:hover > image {{ background: $checked; }}\n"
-               f"{_CTL}.close:hover > image {{ background: #da4453; color: #ffffff; }}\n", None),
-    "yaru": (f"{_CTL}.close > image {{ background: $checked; }}\n"
-             f"{_CTL}.close:hover > image {{ background: $accent; color: $accent_fg; }}\n", None),
-    "mint": (f"{_CTL} > image {{ background: none; }}\n"
-             f"{_CTL}:hover > image {{ background: $checked; }}\n"
-             f"{_CTL}.close:hover > image {{ background: $accent; color: $accent_fg; }}\n", None),
-    "greybird": (f"{_CTL} > image {{ border-radius: 3px; background: none; }}\n"
-                 f"{_CTL}:hover > image {{ background: $checked; box-shadow: inset 0 0 0 1px $border; }}\n"
-                 f"{_CTL}.close:hover > image {{ background: #c0392b; color: #ffffff; }}\n", None),
-    "elementary": (f"{_CTL} > image {{ background: none; }}\n"
-                   f"{_CTL}:hover > image {{ background: $hover; }}\n", None),
-    "cosmic": (f"{_CTL} > image {{ background: $checked; }}\n"
-               f"{_CTL}:hover > image {{ background: $accent_faint; color: $accent_text; }}\n", None),
+    "breeze": (f"{_CTL} > image {{ background-color: transparent; }}\n"
+               f"{_CTL}:hover > image {{ background-color: $checked; }}\n"
+               f"{_CTL}.close:hover > image {{ background-color: #da4453; color: #ffffff; }}\n", None),
+    "yaru": (f"{_CTL}.close > image {{ background-color: $checked; }}\n"
+             f"{_CTL}.close:hover > image {{ background-color: $accent; color: $accent_fg; }}\n", None),
+    "mint": (f"{_CTL} > image {{ background-color: transparent; }}\n"
+             f"{_CTL}:hover > image {{ background-color: $checked; }}\n"
+             f"{_CTL}.close:hover > image {{ background-color: $accent; color: $accent_fg; }}\n", None),
+    "greybird": (f"{_CTL} > image {{ border-radius: 3px; background-color: transparent; }}\n"
+                 f"{_CTL}:hover > image {{ background-color: $checked; box-shadow: inset 0 0 0 1px $border; }}\n"
+                 f"{_CTL}.close:hover > image {{ background-color: #c0392b; color: #ffffff; }}\n", None),
+    "elementary": (f"{_CTL} > image {{ background-color: transparent; }}\n"
+                   f"{_CTL}:hover > image {{ background-color: $hover; }}\n", None),
+    "cosmic": (f"{_CTL} > image {{ background-color: $checked; }}\n"
+               f"{_CTL}:hover > image {{ background-color: $accent_faint; color: $accent_text; }}\n", None),
     # Windows 11: wide square buttons flush with the top edge; close turns red.
     "windows": (f"{_CTL} {{ border-radius: 0; min-width: 46px; min-height: 32px; margin: 0; padding: 0; }}\n"
-                f"{_CTL} > image {{ background: none; }}\n"
-                f"{_CTL}:hover {{ background: $hover; }}\n"
-                f"{_CTL}.close:hover {{ background: #c42b1c; color: #ffffff; }}\n"
+                f"{_CTL} > image {{ background-color: transparent; }}\n"
+                f"{_CTL}:hover {{ background-color: $hover; }}\n"
+                f"{_CTL}.close:hover {{ background-color: #c42b1c; color: #ffffff; }}\n"
                 "windowcontrols { margin: 0; }\n", ":minimize,maximize,close"),
     # macOS: red / yellow / green "traffic lights" on the left; symbols show on hover.
     "macos": (f"{_CTL} {{ min-width: 20px; min-height: 20px; margin: 0 1px; padding: 0; }}\n"
               f"{_CTL} > image {{ min-width: 12px; min-height: 12px; padding: 0; -gtk-icon-size: 10px; "
               f"color: transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12); }}\n"
-              f"{_CTL}.close > image {{ background: #ff5f57; }}\n"
-              f"{_CTL}.minimize > image {{ background: #febc2e; }}\n"
-              f"{_CTL}.maximize > image {{ background: #28c840; }}\n"
+              f"{_CTL}.close > image {{ background-color: #ff5f57; }}\n"
+              f"{_CTL}.minimize > image {{ background-color: #febc2e; }}\n"
+              f"{_CTL}.maximize > image {{ background-color: #28c840; }}\n"
               f"windowcontrols:hover > button > image {{ color: rgba(0,0,0,0.55); }}\n"
-              f"{_CTL}:hover, {_CTL}:active {{ background: none; }}\n", "close,minimize,maximize:"),
-    "material": (f"{_CTL}:hover > image {{ background: $accent_faint; }}\n", None),
+              f"{_CTL}:hover, {_CTL}:active {{ background-color: transparent; }}\n", "close,minimize,maximize:"),
+    "material": (f"{_CTL}:hover > image {{ background-color: $accent_faint; }}\n", None),
 }
+
+
+# Title bar per desktop: height, the window-button icon set (assets/icons/.../amx-tb-<set>-*), and
+# the title text. Desktops not listed keep libadwaita's title bar.
+TITLEBAR = {
+    "windows": dict(height=32, icons="win", title="font-size: 12px; font-weight: normal;"),
+    "macos": dict(height=38, icons="mac", title="font-size: 13px; font-weight: 600;"),
+    "breeze": dict(height=36, icons="breeze", title="font-size: 13px; font-weight: normal;"),
+    "greybird": dict(height=32, icons="greybird", title="font-size: 12px; font-weight: bold;"),
+    "elementary": dict(height=48, icons="elementary", title="font-weight: bold;"),
+    "mint": dict(height=40, title="font-weight: bold;"),
+    "cosmic": dict(height=40, title="font-size: 14px; font-weight: 600;"),
+    "material": dict(height=56, title="font-size: 18px; font-weight: 500;"),
+}
+
+
+def titlebar_css(family):
+    tb = TITLEBAR.get(family)
+    if not tb:
+        return ""
+    h = tb["height"]
+    css = (f"headerbar {{ min-height: {h}px; padding-top: 0; padding-bottom: 0; }}\n"
+           "headerbar > windowhandle > box { padding-top: 0; padding-bottom: 0; }\n"
+           f"headerbar .title {{ {tb['title']} }}\n")
+    if h < 40:              # keep buttons inside a short bar
+        css += f"headerbar button {{ min-height: {min(h - 8, 24)}px; margin-top: 0; margin-bottom: 0; }}\n"
+    if tb.get("icons"):
+        for kind, sel in (("close", "button.close"), ("minimize", "button.minimize"),
+                          ("maximize", "button.maximize")):
+            css += (f"windowcontrols > {sel} > image {{ background-image: -gtk-icontheme(\"amx-tb-{tb['icons']}-{kind}"
+                    "-symbolic\"); background-repeat: no-repeat; background-position: center; "
+                    "background-size: 16px 16px; -gtk-icon-transform: scale(0); }\n")
+        css += (".maximized windowcontrols > button.maximize > image, .fullscreen windowcontrols > button.maximize"
+                f" > image {{ background-image: -gtk-icontheme(\"amx-tb-{tb['icons']}-restore-symbolic\"); }}\n")
+    return css
 
 
 def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
@@ -200,7 +235,7 @@ def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
     }
     t.update(SHAPES.get(family, {}))
     css, t["layout"] = CONTROLS.get(family, ("", None))
-    t["extra_css"] += css
+    t["extra_css"] += titlebar_css(family) + css
     t.update(over)
     return t
 

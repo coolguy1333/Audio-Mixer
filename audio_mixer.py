@@ -5335,6 +5335,7 @@ class App(Adw.Application):
         """(Re)build the stylesheet from the configured theme and accent; safe to call any time."""
         global BLUE, TROUGH
         theme_id, accent = self._look()
+        add_app_icons()                                # themes use bundled title-bar button icons
         sm = Adw.StyleManager.get_default()
         self._applying = True
         try:
