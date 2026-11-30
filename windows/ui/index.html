@@ -228,8 +228,9 @@ body.mini .toast, body.compact .toast { bottom: 8px; padding: 6px 12px; font-siz
     </div>
     <div class="section"><h3>Phone companion</h3>
       <label class="row"><input type="checkbox" id="sLan"><span>Let phones and tablets on my network use the soundboard</span></label>
-      <div class="sub">Restart the app after changing this. Anyone on your network with the link can play sounds; leave it off on networks you don't control.</div>
+      <div class="sub">Restart the app after changing this. Pair a phone by scanning the QR code with its camera (or opening the link): it carries a key, so only phones you pair can play sounds. Leave it off on networks you don't control.</div>
       <div id="sLanUrls"></div>
+      <label class="row"><span class="sub grow">Port (also used by Stream Deck links; restart the app to apply)</span><input type="number" id="sPort" min="1024" max="65535" style="width:110px"></label>
     </div>
     <div class="section"><h3>Backup</h3>
       <div class="row" style="flex-wrap:wrap"><button id="sExport">Export all sounds…</button><button id="sImport">Import…</button>
@@ -634,7 +635,10 @@ function fillSettings() {
     (S.ytdlp ? "yt-dlp found: links to videos (YouTube, TikTok, …) work." : "Install yt-dlp (and ffmpeg) to add the audio of videos from links.");
   $("sUrl").textContent = `${location.origin}/api/play/ID?t=${TOKEN}`;
   $("sLan").checked = !!st.lan;
+  $("sPort").value = st.port;
   const lu = $("sLanUrls"); lu.textContent = "";
+  if (S.lan_urls.length) lu.append(el("img", { src: `/api/qr?t=${encodeURIComponent(TOKEN)}&n=${Date.now()}`, alt: "QR code to pair a phone",
+    style: "display:block;width:180px;height:180px;margin:8px auto;border-radius:6px;background:#fff" }));
   for (const u of S.lan_urls) lu.append(el("code", { class: "url", text: u }));
   $("sData").textContent = "Data: " + S.data_dir;
   $("sFolder").hidden = !(window.pywebview && window.pywebview.api);
@@ -651,6 +655,11 @@ $("sAuto").onchange = async (e) => {
   if (!r.ok) toast(r.error || "Couldn't change it"); await refresh(); fillSettings();
 };
 $("sLan").onchange = (e) => api("settings", { lan: e.target.checked }).then(() => toast("Restart the app to apply"));
+$("sPort").onchange = async (e) => {
+  const v = Math.round(Number(e.target.value));
+  if (!(v >= 1024 && v <= 65535)) { toast("Use a port from 1024 to 65535"); e.target.value = S.settings.port; return; }
+  await api("settings", { port: v }); toast(`Restart the app to use port ${v}`); refresh();
+};
 $("sExport").onclick = async () => {
   if (window.pywebview && window.pywebview.api) { const r = await window.pywebview.api.save_export(); if (r && r.ok) toast("Exported to " + r.path); return; }
   const b = await api("export"); const a = el("a", { href: URL.createObjectURL(b), download: "soundboard.zip" }); document.body.append(a); a.click(); a.remove();
