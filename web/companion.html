@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#0e0f11"><link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0e0f11"><link rel="manifest" href="/manifest.json?t=__TOKEN__">
+<meta name="amx-token" content="__TOKEN__">
 <title>Audio Mixer Console</title><style>
 :root{--bg:#0e0f11;--panel:#1b1d21;--panel2:#24272c;--edge:#33373e;--fg:#e9eaec;--dim:#8b9098;
 --acc:#35aef5;--red:#ff4d4d;--amber:#ffb340;--grn:#4cd964;--strip:84px}
@@ -86,7 +87,8 @@ max-height:80vh;overflow:auto;border-top:1px solid var(--edge)}
 "use strict";
 let S=null,M={},tab='console',layer='main',drag=0,sheet=null;const peak={};
 const $=s=>document.querySelector(s);
-const send=o=>fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).catch(()=>{});
+const TOKEN=document.querySelector('meta[name="amx-token"]').content;   // the pairing key from the QR code
+const send=o=>fetch('/api/cmd',{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:JSON.stringify(o)}).catch(()=>{});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const J=o=>esc(JSON.stringify(o));
 // fader taper: position p (0..1) <-> volume 0..100, with -12 dB at mid travel
@@ -237,7 +239,7 @@ function drawMeters(){const now=performance.now();
     el.querySelector('.pk').style.opacity=p.v>0.02?.85:0})}
 addEventListener('resize',sizeMeters);
 
-function connect(){const es=new EventSource('/api/events');
+function connect(){const es=new EventSource('/api/events?t='+encodeURIComponent(TOKEN));
   es.addEventListener('state',e=>{S=JSON.parse(e.data);$('#dot').className='led on';render()});
   es.addEventListener('meters',e=>{M=JSON.parse(e.data);drawMeters()});
   es.onerror=()=>{$('#dot').className='led';es.close();setTimeout(connect,1500)}}
