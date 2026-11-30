@@ -77,9 +77,9 @@ pyinstaller --noconfirm --onefile --windowed --name AudioMixerSoundboard --icon 
 
 Run from source with `py windows\main.py`; add `--browser` to use your web browser. `--selftest` checks that everything starts and then exits. It also runs on Linux for development (`python3 windows/main.py`).
 
-## Releasing
+## Releases
 
-Releases cover both apps: see "Releasing" in the main [README](../README.md).
+Releases cover both apps: see "Releases" in the main [README](../README.md).
 
 ## How it works
 
