@@ -403,13 +403,20 @@ def resolve(theme_id, prefer_dark=True, env=None, platform=None):
 MAX_RECENT = 6
 
 
+def recent_custom(cfg):
+    """The saved custom accents, newest first; anything that isn't a list of '#rrggbb' is ignored
+    (the config file can be edited by hand)."""
+    saved = cfg.get("custom_accents")
+    return [c.lower() for c in saved if valid_hex(c)] if isinstance(saved, list) else []
+
+
 def remember_custom(cfg, hx):
     """Keep the last few custom accents (newest first) so they can be picked again with one click."""
     if not valid_hex(hx):
         return
     hx = hx.lower()
     preset = {h for _n, h in ACCENTS}
-    old = [c for c in cfg.get("custom_accents", []) if valid_hex(c) and c.lower() != hx]
+    old = [c for c in recent_custom(cfg) if c != hx]
     if hx not in preset:
         cfg["custom_accents"] = ([hx] + old)[:MAX_RECENT]
 
