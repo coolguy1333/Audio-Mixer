@@ -196,7 +196,7 @@ FONTS = {
     "adwaita": ["Adwaita Sans", "Cantarell", "Inter"],
     "breeze": ["Noto Sans"],
     "yaru": ["Ubuntu Sans", "Ubuntu"],
-    "mint": ["Ubuntu", "Noto Sans"],
+    "mint": ["Ubuntu", "Ubuntu Sans", "Noto Sans"],
     "greybird": ["Noto Sans", "DejaVu Sans"],
     "elementary": ["Inter", "Open Sans"],
     "cosmic": ["Open Sans", "Fira Sans"],

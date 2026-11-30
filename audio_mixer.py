@@ -152,6 +152,48 @@ def add_app_icons():
         _icons_added = True
 
 
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts")
+BUNDLED_FONTS = {          # family -> files in assets/fonts (see its README for sources and licences)
+    "Inter": ["Inter-Latin.ttf"], "Cantarell": ["Cantarell-Regular-Latin.ttf", "Cantarell-Bold-Latin.ttf"],
+    "Noto Sans": ["NotoSans-Latin.ttf"], "Open Sans": ["OpenSans-Latin.ttf"], "Roboto": ["Roboto-Latin.ttf"],
+    "Ubuntu Sans": ["UbuntuSans[wdth,wght].ttf"], "Selawik": ["selawk.ttf", "selawksb.ttf", "selawkb.ttf"],
+}
+_fonts_added = False
+
+
+def add_bundled_fonts():
+    """Let the themes use the fonts in assets/fonts, for this app only. A family that is already
+    installed is left alone, so the user's own copy always wins. Failing quietly is fine: the
+    themes then fall back to the system font."""
+    global _fonts_added
+    if _fonts_added or not os.path.isdir(FONT_DIR):
+        return
+    _fonts_added = True
+    try:
+        import ctypes
+        import ctypes.util
+        gi.require_version("PangoCairo", "1.0")
+        gi.require_version("PangoFc", "1.0")
+        from gi.repository import PangoCairo, PangoFc  # noqa: F401  (PangoFc: config_changed)
+        fm = PangoCairo.FontMap.get_default()
+        have = {f.get_name().lower() for f in fm.list_families()}
+        lib = ctypes.CDLL(ctypes.util.find_library("fontconfig") or "libfontconfig.so.1")
+        lib.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        lib.FcConfigAppFontAddFile.restype = ctypes.c_int
+        added = 0
+        for family, files in BUNDLED_FONTS.items():
+            if family.lower() in have:
+                continue
+            for name in files:
+                path = os.path.join(FONT_DIR, name)
+                if os.path.isfile(path):
+                    added += lib.FcConfigAppFontAddFile(None, os.fsencode(path))   # None: current config
+        if added:
+            fm.config_changed()
+    except (ImportError, ValueError, OSError, AttributeError) as e:
+        print(f"Bundled fonts not loaded: {e}", file=sys.stderr)
+
+
 def safe_icon(name, fallback="audio-volume-high-symbolic"):
     """The first of `name` and its aliases the current theme has, else the fallback."""
     add_app_icons()
@@ -5336,6 +5378,7 @@ class App(Adw.Application):
         global BLUE, TROUGH
         theme_id, accent = self._look()
         add_app_icons()                                # themes use bundled title-bar button icons
+        add_bundled_fonts()                            # ...and bundled fonts
         sm = Adw.StyleManager.get_default()
         self._applying = True
         try:
