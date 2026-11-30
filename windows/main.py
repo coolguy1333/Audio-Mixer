@@ -28,6 +28,7 @@ import sb_audio  # noqa: E402
 import sb_autostart  # noqa: E402
 import sb_hotkeys  # noqa: E402
 import sb_library  # noqa: E402
+import sb_look  # noqa: E402
 import sb_server  # noqa: E402
 import sb_tray  # noqa: E402
 
@@ -81,6 +82,9 @@ def selftest(base, token):
     assert _api(base, token, "/api/ping")["app"] == "amx-soundboard"
     st = _api(base, token, "/api/state")
     n0 = len(st["sounds"])
+    assert st["settings"]["look"] in ("win11", "classic"), st["settings"]
+    print("look: accent", st["accent"], "| light mode", sb_look.light_mode(), "| Mica", st["mica_supported"],
+          "| build", sb_look.build())
     r = _api(base, token, "/api/upload", raw=_beep_wav(), headers={"X-Filename": "selftest-beep.wav"})
     assert r["ok"], r
     st = _api(base, token, "/api/state")
@@ -195,6 +199,7 @@ class Shell:
         self.webview = None
         self.popout = None
         app.on_popout = self.toggle_popout
+        app.on_look = self.apply_look
         self.tray = sb_tray.Tray(TITLE, self.show, app.engine.stop_all, self.quit, on_popout=self.toggle_popout)
         app.tray_ok = self.tray.ok
 
@@ -243,7 +248,31 @@ class Shell:
             def show_main(self_):
                 shell.show()
                 return True
+
+            def restyle(self_):
+                """The page saw Windows switch light/dark mode: the title bars follow."""
+                shell.apply_look()
+                return True
         return Api()
+
+    # ---- the Windows 11 look: title bar colour and Mica, per window
+    def _look(self):
+        c = self.app.lib.cfg
+        return c.get("look", "win11"), sb_look.light_mode(), bool(c.get("mica"))
+
+    def _background(self):
+        look, light, _m = self._look()
+        return sb_look.background(look, light)
+
+    def _style(self, w):
+        if w is not None:
+            look, light, mica = self._look()
+            sb_look.style_window(getattr(w, "native", None), look, light, mica)
+
+    def apply_look(self):
+        """Settings changed the look or Mica: restyle the open windows (the page restyles itself)."""
+        for w in (self.window, self.popout):
+            self._style(w)
 
     def _run_window(self):
         try:
@@ -254,11 +283,12 @@ class Shell:
         app = self.app
         try:
             self.window = webview.create_window(TITLE, self.url, width=1180, height=780, min_size=MAIN_MIN,
-                                                background_color="#1d1d1f", js_api=self._api(),
+                                                background_color=self._background(), js_api=self._api(),
                                                 hidden=self.start_hidden and self.tray.ok)
             app.window = self.window
             self.window.events.closing += self._closing
             self.window.events.shown += lambda: _fix_min_size(self.window, MAIN_MIN)
+            self.window.events.shown += lambda: self._style(self.window)
             if self._pcfg().get("open"):
                 self.open_popout()                   # it was open last time
             # Edge WebView2 only: older engines can't run the page; the browser is better then
@@ -295,7 +325,7 @@ class Shell:
             kw = {"x": pc["x"], "y": pc["y"]}
         w = self.webview.create_window(POPOUT_TITLE, self.url + "?mini=1", width=pc.get("width", 300),
                                        height=pc.get("height", 200), min_size=POPOUT_MIN, on_top=bool(pc.get("on_top")),
-                                       background_color="#1d1d1f", js_api=self._api(), **kw)
+                                       background_color=self._background(), js_api=self._api(), **kw)
         self.popout = w
 
         def scale():
@@ -331,6 +361,7 @@ class Shell:
         w.events.moved += moved
         w.events.closed += closed
         w.events.shown += lambda: _fix_min_size(w, POPOUT_MIN)
+        w.events.shown += lambda: self._style(w)
         pc["open"] = True
         self.app.lib.save()
 

@@ -20,6 +20,7 @@ import urllib.parse
 import sb_audio
 import sb_autostart
 import sb_library
+import sb_look
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -57,6 +58,7 @@ class App:
         self.on_quit = None
         self.on_show = None
         self.on_popout = None
+        self.on_look = None             # the shell restyles its windows (title bar, Mica) when the look changes
         self.tray_ok = False
         self.notice = lib.problem
 
@@ -71,7 +73,8 @@ class App:
         return {"sounds": sounds,
                 "settings": {k: c.get(k) for k in ("volume", "output", "monitor", "monitor_volume", "mic",
                                                    "mic_volume", "web_sounds", "web_source", "lan", "port",
-                                                   "stop_key", "close_to_tray")},
+                                                   "stop_key", "close_to_tray", "look", "mica")},
+                "accent": sb_look.accent(), "mica_supported": sb_look.mica_supported(),
                 "tray": self.tray_ok, "autostart": sb_autostart.enabled(),
                 "autostart_supported": sb_autostart.supported(),
                 "freesound_key_set": bool(c.get("freesound_key")),
@@ -86,6 +89,7 @@ class App:
     def settings(self, d):
         c = self.lib.cfg
         reopen = False
+        look_before = (c.get("look"), c.get("mica"))
         for k in ("output", "monitor", "mic"):
             if k in d and d[k] != c.get(k):
                 c[k] = d[k] or None
@@ -95,9 +99,11 @@ class App:
                 c[k] = max(0, min(200, int(d[k])))
         if "autostart" in d:
             sb_autostart.set_enabled(bool(d["autostart"]))
-        for k in ("web_sounds", "lan", "close_to_tray"):
+        for k in ("web_sounds", "lan", "close_to_tray", "mica"):
             if k in d:
                 c[k] = bool(d[k])
+        if "look" in d and d["look"] in ("win11", "classic"):
+            c["look"] = d["look"]
         if "web_source" in d:
             c["web_source"] = max(0, min(len(snd.SOURCES) - 1, int(d["web_source"])))
         if "freesound_key" in d:
@@ -113,6 +119,8 @@ class App:
             self.engine.set_gains()
         if self.hotkeys and ("stop_key" in d):
             self.hotkeys.reload()
+        if self.on_look and (c.get("look"), c.get("mica")) != look_before:
+            self.on_look()
 
 
 class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -213,6 +221,8 @@ def make_handler(app):
                 except OSError:
                     return self._send(500, "UI missing", "text/plain")
                 page = page.replace("__TOKEN__", lib.cfg["token"])
+                look = "classic" if lib.cfg.get("look") == "classic" else "win11"     # no flash of the other look
+                page = page.replace('<html lang="en">', f'<html lang="en" data-look="{look}">', 1)
                 return self._send(200, page, "text/html; charset=utf-8",
                                   {"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; "
                                                               "style-src 'self' 'unsafe-inline'; "

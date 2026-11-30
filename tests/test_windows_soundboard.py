@@ -430,6 +430,48 @@ class Server(Base):
         time.sleep(0.2)
         self.assertEqual(self.quit, [1])
 
+    def test_look_and_mica_settings(self):
+        st = self.call("/api/state")
+        self.assertEqual((st["settings"]["look"], st["settings"]["mica"]), ("win11", False))   # the new default
+        self.assertIn(b'data-look="win11"', self.call("/"))                 # no flash of the classic look
+        looks = []
+        self.app.on_look = lambda: looks.append(1)
+        self.call("/api/settings", {"look": "classic", "mica": True})
+        st = self.call("/api/state")["settings"]
+        self.assertEqual((st["look"], st["mica"]), ("classic", True))
+        self.assertEqual(looks, [1])                                       # the windows get restyled
+        self.assertIn(b'data-look="classic"', self.call("/"))
+        self.call("/api/settings", {"look": "<script>"})                     # only known looks are kept
+        self.assertEqual(self.call("/api/state")["settings"]["look"], "classic")
+        self.call("/api/settings", {"volume": 90})
+        self.assertEqual(looks, [1])                                       # other settings don't restyle
+
+
+class Look(unittest.TestCase):
+    """sb_look: the parts that don't need Windows."""
+
+    def test_palette_and_accent_parsing(self):
+        import sb_look
+        blob = bytes([0x99, 0xEB, 0xFF, 0, 0x4C, 0xC2, 0xFF, 0, 0x00, 0x91, 0xF8, 0, 0x00, 0x78, 0xD4, 0,
+                      0x00, 0x5A, 0x9E, 0, 0x00, 0x42, 0x75, 0, 0x00, 0x26, 0x42, 0, 0x88, 0x17, 0x98, 0])
+        self.assertEqual(sb_look.parse_palette(blob), {"base": "#0078d4", "dark": "#4cc2ff", "light": "#005a9e"})
+        self.assertIsNone(sb_look.parse_palette(b"short"))
+        self.assertIsNone(sb_look.parse_palette(None))
+        self.assertEqual(sb_look.parse_abgr(0xFFD47800), "#0078d4")
+        self.assertIsNone(sb_look.parse_abgr("x"))
+
+    def test_off_windows_it_does_nothing(self):
+        import sb_look
+        if sys.platform == "win32":
+            self.skipTest("Windows")
+        self.assertIsNone(sb_look.accent())
+        self.assertFalse(sb_look.light_mode())
+        self.assertFalse(sb_look.mica_supported())
+        self.assertFalse(sb_look.style_window(object(), "win11", False, True))
+        self.assertEqual(sb_look.background("classic", True), "#1d1d1f")
+        self.assertEqual(sb_look.background("win11", True), "#f3f3f3")
+        self.assertEqual(sb_look.background("win11", False), "#202020")
+
 
 if __name__ == "__main__":
     unittest.main()

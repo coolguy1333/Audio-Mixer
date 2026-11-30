@@ -11,23 +11,28 @@
   --bg: #1d1d1f; --panel: #26262a; --panel2: #2e2e33; --line: #3a3a40; --text: #ececf0; --sub: #a3a3ad;
   --accent: #35aef5; --accent2: #1f8fd6; --danger: #e5484d; --ok: #46c46e; --warn: #f5a524; --trim: #f5d142;
   --radius: 10px;
+  /* the rest of the classic look, as variables so the Windows 11 look can replace them */
+  --hover: #38383e; --pad-hover: #2b2b30; --wave-bg: #202024; --wave-off: #4a4a52; --playhead: #fff;
+  --toast: #111114; --code: #1a1a1d; --warn-bg: #3b2a12; --warn-fg: #ffd9a0; --err-bg: #3d1a1c; --err-fg: #ffb3b5;
+  --on-accent: #fff; --swatch-on: #fff; --backdrop: rgba(0,0,0,.55); --drop-bg: rgba(53,174,245,.14);
+  --btn-radius: 8px; --dlg-radius: 14px; --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-  font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  font: 14px/1.4 var(--font); }
 button, input, select { font: inherit; color: inherit; }
-button { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px;
+button { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--btn-radius); padding: 7px 12px;
   cursor: pointer; }
-button:hover { background: #38383e; }
+button:hover { background: var(--hover); }
 button:disabled { opacity: .45; cursor: default; }
-button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+button.primary { background: var(--accent2); border-color: var(--accent2); color: var(--on-accent); }
 button.primary:hover { background: var(--accent); }
 button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 button.flat { background: transparent; border-color: transparent; }
 button.flat:hover { background: var(--panel2); }
 button.icon { width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center; }
 input[type=text], input[type=password], input[type=search], input[type=number], select {
-  background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 0; }
+  background: var(--panel2); border: 1px solid var(--line); border-radius: var(--btn-radius); padding: 7px 10px; min-width: 0; }
 input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type=range] { accent-color: var(--accent); width: 100%; }
 a { color: var(--accent); }
@@ -40,8 +45,8 @@ main { padding: 0 20px 24px; }
 .bar { background: var(--panel); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 12px;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 10px; }
 .bar label { display: grid; gap: 4px; }
-.alert { border-radius: 8px; padding: 9px 12px; margin-bottom: 10px; background: #3b2a12; color: #ffd9a0; }
-.alert.err { background: #3d1a1c; color: #ffb3b5; }
+.alert { border-radius: 8px; padding: 9px 12px; margin-bottom: 10px; background: var(--warn-bg); color: var(--warn-fg); }
+.alert.err { background: var(--err-bg); color: var(--err-fg); }
 .hint { margin: 2px 0 12px; }
 .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .pad { background: var(--panel); border-radius: var(--radius); padding: 10px 10px 8px; display: grid; gap: 7px;
@@ -50,23 +55,23 @@ main { padding: 0 20px 24px; }
 .pad .row > * { min-width: 0; }
 .pad .badge { overflow: hidden; text-overflow: ellipsis; flex-shrink: 4; }
 .pad .name { flex: 1 1 auto; min-width: 3.5em; }
-.pad:hover { background: #2b2b30; }
+.pad:hover { background: var(--pad-hover); }
 .pad.playing { box-shadow: 0 0 0 1px var(--accent) inset; }
 .pad.dragging { opacity: .4; }
 .pad.dropbefore { box-shadow: -3px 0 0 var(--accent); }
 .pad .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .badge { font-size: 11px; color: var(--sub); background: var(--panel2); border-radius: 5px; padding: 1px 6px;
   white-space: nowrap; }
-.pad canvas { width: 100%; height: 44px; display: block; border-radius: 6px; background: #202024; }
+.pad canvas { width: 100%; height: 44px; display: block; border-radius: 6px; background: var(--wave-bg); }
 .pad .ctl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .empty { text-align: center; padding: 60px 20px; color: var(--sub); border: 2px dashed var(--line);
   border-radius: var(--radius); }
-.drop { position: fixed; inset: 0; background: rgba(53,174,245,.14); border: 3px dashed var(--accent);
+.drop { position: fixed; inset: 0; background: var(--drop-bg); border: 3px dashed var(--accent);
   display: none; place-items: center; font-size: 22px; font-weight: 600; z-index: 50; pointer-events: none; }
 body.dragover .drop { display: grid; }
-dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--dlg-radius);
   padding: 0; width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 32px); }
-dialog::backdrop { background: rgba(0,0,0,.55); }
+dialog::backdrop { background: var(--backdrop); }
 .dlg { display: flex; flex-direction: column; max-height: calc(100vh - 34px); }
 .dlg-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
 .dlg-head h2 { font-size: 17px; margin: 0 auto 0 0; }
@@ -80,14 +85,14 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .section h3 { margin: 0; font-size: 14px; }
 .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
 .swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
-.swatch.on { border-color: #fff; }
-.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #111114;
+.swatch.on { border-color: var(--swatch-on); }
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--toast);
   border: 1px solid var(--line); padding: 9px 16px; border-radius: 22px; z-index: 60; max-width: 90vw;
   transition: opacity .2s; }
 .spin { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--accent);
   border-radius: 50%; animation: s 0.8s linear infinite; display: inline-block; vertical-align: middle; }
 @keyframes s { to { transform: rotate(360deg); } }
-code.url { background: #1a1a1d; padding: 6px 8px; border-radius: 6px; display: block; overflow-wrap: anywhere;
+code.url { background: var(--code); padding: 6px 8px; border-radius: 6px; display: block; overflow-wrap: anywhere;
   font-size: 12px; user-select: all; }
 kbd { background: var(--panel2); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px;
   padding: 0 5px; font-size: 12px; }
@@ -115,7 +120,7 @@ body.mini .minibar { display: flex; gap: 4px; align-items: center; padding: 4px 
   background: var(--bg); z-index: 5; }
 body.mini .minibar button { width: 26px; height: 24px; padding: 0; font-size: 12px; display: inline-grid; place-items: center; }
 body.mini .minibar button[hidden] { display: none; }
-body.mini .minibar button.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+body.mini .minibar button.on { background: var(--accent2); border-color: var(--accent2); color: var(--on-accent); }
 body.mini main, body.compact main { padding: 0 6px 6px; }
 body.mini .alert, body.compact .alert { padding: 5px 8px; font-size: 12px; margin-bottom: 6px; }
 body.mini .grid, body.compact .grid { gap: 6px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
@@ -126,6 +131,67 @@ body.compact .pad .badge, body.compact .pad button, body.compact .pad .ctl { dis
 body.mini .pad canvas, body.compact .pad canvas { height: 26px; border-radius: 4px; }
 body.mini .empty, body.compact .empty { padding: 16px 8px; border-width: 1px; }
 body.mini .toast, body.compact .toast { bottom: 8px; padding: 6px 12px; font-size: 12.5px; }
+
+/* ---------------------------------------------------------------- Windows 11 look (Settings ▸ Appearance)
+   Fluent colours and shapes, following Windows' light/dark mode and accent colour (--win-accent-*, set from
+   the registry by the app). With Mica on, the window's backdrop shows through see-through layers. */
+html[data-look="win11"] {
+  --bg: #202020; --panel: #2b2b2b; --panel2: #2d2d2d; --line: rgba(255,255,255,.08); --text: #ffffff;
+  --sub: rgba(255,255,255,.66); --accent: var(--win-accent-dark, #4cc2ff); --accent2: var(--accent);
+  --on-accent: #000; --danger: #c42b1c; --radius: 8px; --btn-radius: 4px; --dlg-radius: 8px;
+  --hover: #323232; --pad-hover: #323232; --wave-bg: #1c1c1c; --wave-off: #4d4d4d; --playhead: #ffffff;
+  --toast: #2c2c2c; --code: #1c1c1c; --warn-bg: #433519; --warn-fg: #fce100; --err-bg: #442726; --err-fg: #ff99a4;
+  --swatch-on: #ffffff; --backdrop: rgba(0,0,0,.3); --drop-bg: rgba(76,194,255,.12);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --stroke-bottom: rgba(255,255,255,.04); --shadow: 0 8px 16px rgba(0,0,0,.26);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  html[data-look="win11"] {
+    --bg: #f3f3f3; --panel: #fbfbfb; --panel2: #ffffff; --line: rgba(0,0,0,.08); --text: #1b1b1b;
+    --sub: rgba(0,0,0,.61); --accent: var(--win-accent-light, #005fb8); --on-accent: #fff;
+    --hover: #f6f6f6; --pad-hover: #f6f6f6; --wave-bg: #f0f0f0; --wave-off: #c8c8c8; --playhead: #1b1b1b;
+    --toast: #f9f9f9; --code: #f3f3f3; --warn-bg: #fff4ce; --warn-fg: #5c4400; --err-bg: #fde7e9; --err-fg: #a4262c;
+    --swatch-on: #1b1b1b; --drop-bg: rgba(0,95,184,.1); --stroke-bottom: rgba(0,0,0,.16);
+    --shadow: 0 8px 16px rgba(0,0,0,.14);
+    color-scheme: light;
+  }
+}
+html[data-look="win11"] header h1 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: 28px; }
+html[data-look="win11"] button { border-color: var(--line); border-bottom-color: var(--stroke-bottom);
+  padding: 5px 12px; min-height: 32px; }
+html[data-look="win11"] button.icon, html[data-look="win11"] body.mini .minibar button,
+html[data-look="win11"] body.compact header button { min-height: 0; }
+html[data-look="win11"] button.flat { border-color: transparent; }
+html[data-look="win11"] button.primary { border-color: transparent; font-weight: 600; }
+html[data-look="win11"] button.primary:hover { background: var(--accent); filter: brightness(.92); }
+html[data-look="win11"] button.danger { border-color: transparent; }
+html[data-look="win11"] button.danger:hover { filter: brightness(1.1); }
+html[data-look="win11"] input[type=text], html[data-look="win11"] input[type=password],
+html[data-look="win11"] input[type=search], html[data-look="win11"] input[type=number],
+html[data-look="win11"] select { border-bottom-color: var(--stroke-bottom); padding: 5px 10px; min-height: 32px; }
+html[data-look="win11"] input:focus { outline: none; border-bottom: 2px solid var(--accent); }
+html[data-look="win11"] select:focus, html[data-look="win11"] button:focus-visible {
+  outline: 2px solid var(--text); outline-offset: 1px; }
+html[data-look="win11"] input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
+html[data-look="win11"] .bar, html[data-look="win11"] .pad, html[data-look="win11"] .section {
+  border: 1px solid var(--line); }
+html[data-look="win11"] .section { background: var(--panel); border-radius: var(--radius); }
+html[data-look="win11"] .pad { border-top: 3px solid var(--pc, var(--line)); }
+html[data-look="win11"] .item { background: var(--panel); }
+html[data-look="win11"] dialog { box-shadow: var(--shadow); }
+html[data-look="win11"] .dlg-foot { background: var(--bg); border-radius: 0 0 var(--dlg-radius) var(--dlg-radius); }
+html[data-look="win11"] .toast { border-radius: var(--radius); box-shadow: var(--shadow); }
+/* Mica: the window's own backdrop shows through, so the base layer is see-through and cards are tinted layers */
+html.mica, html.mica body, html.mica body.mini .minibar { background: transparent; }
+html.mica[data-look="win11"] { --panel: rgba(255,255,255,.05); --panel2: rgba(255,255,255,.06);
+  --hover: rgba(255,255,255,.08); --pad-hover: rgba(255,255,255,.08); --wave-bg: rgba(0,0,0,.25); }
+@media (prefers-color-scheme: light) {
+  html.mica[data-look="win11"] { --panel: rgba(255,255,255,.7); --panel2: rgba(255,255,255,.7);
+    --hover: rgba(249,249,249,.5); --pad-hover: rgba(249,249,249,.5); --wave-bg: rgba(0,0,0,.04); }
+}
+html.mica[data-look="win11"] dialog { background: var(--toast); }
 </style>
 </head>
 <body>
@@ -162,7 +228,7 @@ body.mini .toast, body.compact .toast { bottom: 8px; padding: 6px 12px; font-siz
   <div class="dlg-body">
     <input type="text" id="eName" maxlength="40" aria-label="Name" style="font-size:18px;font-weight:600">
     <div class="sub" id="eInfo"></div>
-    <canvas id="eWave" height="130" style="width:100%;height:130px;border-radius:8px;background:#202024;cursor:ew-resize"></canvas>
+    <canvas id="eWave" height="130" style="width:100%;height:130px;border-radius:8px;background:var(--wave-bg);cursor:ew-resize"></canvas>
     <div class="row" style="flex-wrap:wrap">
       <button class="icon" id="ePlay" title="Play">▶</button>
       <button class="icon" id="eStop" title="Stop">■</button>
@@ -201,6 +267,13 @@ body.mini .toast, body.compact .toast { bottom: 8px; padding: 6px 12px; font-siz
 <dialog id="dSet"><div class="dlg">
   <div class="dlg-head"><h2>Settings</h2><button class="icon flat" data-close aria-label="Close">✕</button></div>
   <div class="dlg-body">
+    <div class="section"><h3>Appearance</h3>
+      <label class="row"><span class="sub grow">Look</span><select id="sLook">
+        <option value="win11">Windows 11 (follows light/dark mode and your accent colour)</option>
+        <option value="classic">Classic dark</option></select></label>
+      <label class="row"><input type="checkbox" id="sMica"><span>Mica background: your wallpaper's colours softly tint the window, like Windows 11's own apps</span></label>
+      <div class="sub" id="sMicaInfo"></div>
+    </div>
     <div class="section"><h3>Use it in Discord, OBS or a game</h3>
       <div class="sub">1. Install the free <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>.
         2. Set <b>Plays on</b> to <i>CABLE Input</i>. 3. In Discord (or the game), set your input device to <i>CABLE Output</i>.
@@ -313,8 +386,27 @@ function recordHotkey(btn, done) {
 }
 
 // ---------------------------------------------------------------- state + pads
+// ---------------------------------------------------------------- look (Settings ▸ Appearance)
+function applyLook() {
+  const st = S.settings, root = document.documentElement, before = root.dataset.look + root.className;
+  root.dataset.look = st.look === "classic" ? "classic" : "win11";
+  for (const k of ["dark", "light"]) {
+    const c = S.accent && S.accent[k];
+    if (c && /^#[0-9a-f]{6}$/i.test(c)) root.style.setProperty("--win-accent-" + k, c);
+  }
+  // Mica only in the app's own window on Windows 11: in a browser (or on a phone) there is no backdrop
+  root.classList.toggle("mica", !!(PY() && S.mica_supported && st.mica && root.dataset.look === "win11"));
+  if (before !== root.dataset.look + root.className) renderAll();     // the waveforms use the look's colours
+}
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+darkQuery.addEventListener("change", () => {          // Windows switched light/dark mode
+  renderAll();
+  if (PY() && PY().restyle) PY().restyle();           // ...and the title bar follows
+});
+
 async function refresh() {
   try { S = await api("state"); } catch (e) { return; }
+  applyLook();
   renderAlerts(); if (!MINI) renderBar(); else renderMini(); renderGrid();
   if (editing) drawEdit();
 }
@@ -418,6 +510,7 @@ async function loadPeaks(s) {
   return peaks[s.id];
 }
 function renderAll() { if (S) { for (const s of S.sounds) { const c = document.querySelector(`[data-id="${s.id}"] canvas`); if (c) drawWave(c, s, false); } if (editing) drawEdit(); } }
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function drawWave(cv, s, big) {
   const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
   if (!w) return;
@@ -430,16 +523,16 @@ function drawWave(cv, s, big) {
     for (let i = 0; i < n; i++) {
       const v = pk[Math.floor(i * pk.length / n)], x = i * w / n, bh = Math.max(1, v * (h - 6));
       const pos = (i + .5) / n;
-      g.fillStyle = pos >= a && pos <= b ? (s.color || "#35aef5") : "#4a4a52";
+      g.fillStyle = pos >= a && pos <= b ? (s.color || cssVar("--accent")) : cssVar("--wave-off");
       g.fillRect(x, (h - bh) / 2, Math.max(1, w / n - 1), bh);
     }
   }
   if (big) {
     g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 0, a * w, h); g.fillRect(b * w, 0, w - b * w, h);
-    g.fillStyle = "#f5d142"; g.fillRect(a * w - 2, 0, 4, h); g.fillRect(b * w - 2, 0, 4, h);
+    g.fillStyle = cssVar("--trim"); g.fillRect(a * w - 2, 0, 4, h); g.fillRect(b * w - 2, 0, 4, h);
     g.fillRect(a * w - 6, 0, 12, 8); g.fillRect(b * w - 6, h - 8, 12, 8);
   }
-  g.fillStyle = "#fff";
+  g.fillStyle = cssVar("--playhead");
   for (const p of s.playing || []) { const x = (a + (b - a) * p) * w; g.fillRect(x - 1, 0, 2, h); }
 }
 
@@ -492,7 +585,7 @@ function renderMini() {
   $("mTop").classList.toggle("on", !!S.popout_on_top);
   $("mMain").hidden = false;
 }
-window.addEventListener("pywebviewready", () => { if (S) renderMini(); });
+window.addEventListener("pywebviewready", () => { if (S) { renderMini(); applyLook(); } });
 
 // ---------------------------------------------------------------- dialogs
 for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => b.closest("dialog").close());
@@ -623,6 +716,11 @@ function result(x) {
 $("settings").onclick = () => { fillSettings(); $("dSet").showModal(); };
 function fillSettings() {
   const st = S.settings;
+  const win11 = st.look !== "classic";
+  $("sLook").value = win11 ? "win11" : "classic";
+  $("sMica").checked = !!st.mica; $("sMica").disabled = !(S.mica_supported && PY() && win11);
+  $("sMicaInfo").textContent = !S.mica_supported ? "Mica needs Windows 11." :
+    !PY() ? "Mica only works in the app's own window." : !win11 ? "Mica is part of the Windows 11 look." : "";
   $("sMonVol").value = st.monitor_volume; $("sMicVol").value = st.mic_volume;
   $("sHk").textContent = S.hotkeys;
   $("sStopKey").textContent = st.stop_key ? hotkeyLabel(st.stop_key) : "Set hotkey";
@@ -643,6 +741,8 @@ function fillSettings() {
   $("sData").textContent = "Data: " + S.data_dir;
   $("sFolder").hidden = !(window.pywebview && window.pywebview.api);
 }
+$("sLook").onchange = async (e) => { await api("settings", { look: e.target.value }); await refresh(); fillSettings(); };
+$("sMica").onchange = async (e) => { await api("settings", { mica: e.target.checked }); await refresh(); fillSettings(); };
 $("sMonVol").addEventListener("change", (e) => api("settings", { monitor_volume: +e.target.value }));
 $("sMicVol").addEventListener("change", (e) => api("settings", { mic_volume: +e.target.value }));
 $("sRescan").onclick = async () => { $("sDevInfo").textContent = "Looking…"; const d = await devices(true); $("output").dataset.key = ""; $("sDevInfo").textContent = `${d.outputs.length} outputs, ${d.inputs.length} inputs`; refresh(); };
