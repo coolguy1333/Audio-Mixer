@@ -1,21 +1,39 @@
 name: Release
 
-# Change VERSION and push: this builds and tests the Linux download and the Windows .exe, then publishes
-# both as release v<VERSION> (GitHub creates the tag). Nothing is published if that release already exists.
+# release-please keeps one release PR open with the next version (from fix:/feat: commit messages) and the
+# changelog. Merging that PR updates VERSION and CHANGELOG.md, tags vX.Y.Z and publishes the GitHub release;
+# the jobs after it then build the Linux download and the Windows .exe and attach them to that release.
+# Nothing else publishes releases.
 on:
   push:
     branches: ["main"]
-    paths: ["VERSION"]
   workflow_dispatch:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
+  release-please:
+    runs-on: ubuntu-24.04
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   linux:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
       - name: Install
         run: |
           sudo apt-get update
@@ -41,26 +59,23 @@ jobs:
           path: dist/audio-mixer-*-linux.tar.gz
 
   windows:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
     uses: ./.github/workflows/windows.yml
 
-  publish:
-    needs: [linux, windows]
+  upload:
+    needs: [release-please, linux, windows]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: assets
           merge-multiple: true
-      - name: Publish
+      - name: Attach the downloads to the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          v=$(tr -d ' \n' < VERSION)
-          if gh release view "v$v" >/dev/null 2>&1; then
-            echo "Release v$v already exists; change VERSION to publish a new one."
-            exit 0
-          fi
           ls -la assets
-          gh release create "v$v" assets/audio-mixer-*-linux.tar.gz assets/AudioMixerSoundboard.exe \
-            --target "$GITHUB_SHA" --title "Audio Mixer $v" --notes-file RELEASE_NOTES.md
+          gh release upload "$TAG" assets/audio-mixer-*-linux.tar.gz assets/AudioMixerSoundboard.exe \
+            --clobber --repo "${{ github.repository }}"
