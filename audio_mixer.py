@@ -162,9 +162,6 @@ def _fontconfig():
     lib = ctypes.CDLL(ctypes.util.find_library("fontconfig") or "libfontconfig.so.1")
     lib.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
     lib.FcConfigAppFontAddFile.restype = ctypes.c_int
-    lib.FcConfigUptoDate.argtypes = [ctypes.c_void_p]
-    lib.FcConfigUptoDate.restype = ctypes.c_int
-    lib.FcInitReinitialize.restype = ctypes.c_int
     return lib
 
 
@@ -183,22 +180,43 @@ def installed_fonts():
         return []
 
 
+_font_files_seen = None
+_FONT_EXT = (".ttf", ".otf", ".ttc", ".otc", ".pfb", ".woff", ".woff2")
+
+
+def _font_files():
+    """Every font file in the usual font folders (a few thousand paths: about a millisecond)."""
+    data = GLib.get_user_data_dir()
+    roots = [os.path.join(data, "fonts"), os.path.expanduser("~/.fonts"), "/usr/local/share/fonts", "/usr/share/fonts"]
+    roots += [os.path.join(d, "fonts") for d in GLib.get_system_data_dirs()]
+    found = set()
+    for root in dict.fromkeys(roots):
+        for dirpath, _dirs, files in os.walk(root):
+            found.update(os.path.join(dirpath, f) for f in files if f.lower().endswith(_FONT_EXT))
+    return found
+
+
 def add_bundled_fonts(rescan=False):
     """Let the themes use the fonts in assets/fonts, for this app only. A family that is already
-    installed is left alone, so the user's own copy always wins. With `rescan`, first pick up fonts
-    installed since the mixer started (e.g. one the font popup sent the user to). Failing quietly
-    is fine: the themes then fall back to the system font."""
-    global _fonts_added
+    installed is left alone, so the user's own copy always wins. With `rescan`, also pick up fonts
+    installed since the mixer started (e.g. one the font popup sent the user to): they are added to
+    the running font configuration, since fontconfig itself doesn't notice them reliably. Failing
+    quietly is fine: the themes then fall back to the system font."""
+    global _fonts_added, _font_files_seen
     if (_fonts_added and not rescan) or not os.path.isdir(FONT_DIR):
         return
     try:
         lib, fm = _fontconfig(), _font_map()
-        if rescan:
-            if lib.FcConfigUptoDate(None):
-                return
-            lib.FcInitReinitialize()          # a fresh config: the bundled fonts must be added again
-            fm.config_changed()
+        if rescan and _fonts_added:
+            now = _font_files()
+            new = now - (_font_files_seen or set())
+            _font_files_seen = now
+            added = sum(lib.FcConfigAppFontAddFile(None, os.fsencode(p)) for p in sorted(new))
+            if added:
+                fm.config_changed()
+            return
         _fonts_added = True
+        _font_files_seen = _font_files()
         have = {f.get_name().lower() for f in fm.list_families()}
         added = 0
         for family, files in amx_themes.BUNDLED_FONTS.items():
@@ -208,7 +226,7 @@ def add_bundled_fonts(rescan=False):
                 path = os.path.join(FONT_DIR, name)
                 if os.path.isfile(path):
                     added += lib.FcConfigAppFontAddFile(None, os.fsencode(path))   # None: current config
-        if added or rescan:
+        if added:
             fm.config_changed()
     except (ImportError, ValueError, OSError, AttributeError) as e:
         print(f"Bundled fonts not loaded: {e}", file=sys.stderr)
