@@ -1,8 +1,9 @@
 name: Windows soundboard
 
-# Builds and tests AudioMixerSoundboard.exe. Releases are published by release.yml, which calls this.
+# Builds and tests AudioMixerSoundboard.exe. release.yml calls this to attach the .exe to a new release.
 on:
   push:
+    branches: ["main"]
     paths: ["windows/**", "amx_sounds.py", "tests/**", ".github/workflows/windows.yml"]
   pull_request:
     paths: ["windows/**", "amx_sounds.py", "tests/**", ".github/workflows/windows.yml"]
