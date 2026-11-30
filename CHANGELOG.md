@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.6.1](https://github.com/coolguy1333/Audio-Mixer/compare/v1.6.0...v1.6.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* a damaged theme setting no longer stops the mixer from starting ([1b769f9](https://github.com/coolguy1333/Audio-Mixer/commit/1b769f900dcd39faefdc45350640d37aeca84502))
+* make Mica work on real Windows, harden theme settings, use US spelling ([1d3cf89](https://github.com/coolguy1333/Audio-Mixer/commit/1d3cf894336989d77c76a7d729f11e5654e3b76d))
+* **windows:** make WebView2 see-through so Mica can show ([b05bb0f](https://github.com/coolguy1333/Audio-Mixer/commit/b05bb0f8d34871c459aff2f779790877581995eb))
+* **windows:** tell people Mica needs Windows' Transparency effects ([5bc59d0](https://github.com/coolguy1333/Audio-Mixer/commit/5bc59d064e101d5ba7bb8f583ce5cac05b4a7e8f))
+
 ## [1.6.0](https://github.com/coolguy1333/Audio-Mixer/compare/v1.5.0...v1.6.0) (2026-11-30)
 
 
