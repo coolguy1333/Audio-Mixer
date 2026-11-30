@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.0](https://github.com/coolguy1333/Audio-Mixer/compare/v1.5.0...v1.6.0) (2026-11-30)
+
+
+### Features
+
+* **windows:** a Windows 11 look for the soundboard, with optional Mica ([b8bf281](https://github.com/coolguy1333/Audio-Mixer/commit/b8bf2817322b0beb08d60eaf466d6846b11253d2))
+
+
+### Bug Fixes
+
+* **windows:** keep the classic look for people who already use the soundboard ([0897394](https://github.com/coolguy1333/Audio-Mixer/commit/089739404cd8a2412c6633b92f5bbfae6c1ca429))
+* **windows:** read the window handle on its UI thread when styling it ([e8987ab](https://github.com/coolguy1333/Audio-Mixer/commit/e8987ab45a4ef939a25caf3366cbe371bf7fcfbb))
+
 ## [1.5.0](https://github.com/coolguy1333/Audio-Mixer/compare/v1.4.1...v1.5.0) (2026-11-30)
 
 
