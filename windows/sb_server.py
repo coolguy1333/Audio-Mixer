@@ -75,6 +75,7 @@ class App:
                                                    "mic_volume", "web_sounds", "web_source", "lan", "port",
                                                    "stop_key", "close_to_tray", "look", "mica")},
                 "accent": sb_look.accent(), "mica_supported": sb_look.mica_supported(),
+                "transparency": sb_look.transparency(),
                 "tray": self.tray_ok, "autostart": sb_autostart.enabled(),
                 "autostart_supported": sb_autostart.supported(),
                 "freesound_key_set": bool(c.get("freesound_key")),
@@ -173,7 +174,7 @@ def make_handler(app):
         def _authed(self, q):
             """The request carries the app's key, in the X-Token header or as ?t=. Compared in constant time
             (hmac.compare_digest), like the Linux companion, so the key can't be guessed from response
-            timing. A missing or malformed key is simply not authorised."""
+            timing. A missing or malformed key is simply not authorized."""
             tok = lib.cfg.get("token")
             if not isinstance(tok, str) or not tok:
                 return False

@@ -1,9 +1,9 @@
-"""Themes and accent colours for the mixer window.
+"""Themes and accent colors for the mixer window.
 
 Pure Python (no GTK import) so it can be unit-tested: it only knows palettes and turns a CSS
 template with `$token` placeholders into the final stylesheet. audio_mixer.py applies the result.
 
-A theme is one variant (dark or light) of a *family*, most of them modelled on a desktop
+A theme is one variant (dark or light) of a *family*, most of them modeled on a desktop
 environment's own look, so the mixer can sit next to native apps without standing out.
 """
 import os
@@ -15,7 +15,7 @@ HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 DEFAULT_THEME = "amx"
 AUTO = "auto"          # pick the family from the running desktop, the variant from its dark/light setting
-SYSTEM = "system"      # accent: the desktop's accent colour (libadwaita 1.6+), else the theme's own
+SYSTEM = "system"      # accent: the desktop's accent color (libadwaita 1.6+), else the theme's own
 
 
 def valid_hex(c):
@@ -33,7 +33,7 @@ def rgb_hex(rgb):
 
 
 def mix(a, b, t):
-    """Blend hex colour a toward b by t (0 = a, 1 = b)."""
+    """Blend hex color a toward b by t (0 = a, 1 = b)."""
     ra, rb = hex_rgb(a), hex_rgb(b)
     return rgb_hex(tuple(x + (y - x) * t for x, y in zip(ra, rb)))
 
@@ -51,7 +51,7 @@ def luminance(c):
 
 
 def on_color(c):
-    """Readable text colour on a background of colour c."""
+    """Readable text color on a background of color c."""
     return "#000000" if luminance(c) > 0.4 else "#ffffff"
 
 
@@ -79,7 +79,7 @@ FAMILIES = {
 
 def _shape(radius, tile, nav, rack, *, button=None, nav_checked=None, card=None, lists=None, extra=""):
     """A family's shapes: corner radii plus a few rules for buttons, the sidebar and cards.
-    Rule text may use $tokens (accent, border, ...); they are filled in with the colours."""
+    Rule text may use $tokens (accent, border, ...); they are filled in with the colors."""
     css = ""
     if button:
         css += ("button.suggested-action, button.destructive-action, button.pill,\n"
@@ -99,7 +99,7 @@ def _shape(radius, tile, nav, rack, *, button=None, nav_checked=None, card=None,
 
 # Each desktop's shapes, approximated. The classic look ("amx") keeps the template's own.
 SHAPES = {
-    # GNOME: 12px cards, plain grey selection in the sidebar (no bar).
+    # GNOME: 12px cards, plain gray selection in the sidebar (no bar).
     "adwaita": _shape("12px", "12px", "6px", "12px", nav_checked="box-shadow: none;"),
     # KDE Plasma: small, crisp corners, outlined cards, selection tinted and outlined in the accent.
     "breeze": _shape("4px", "4px", "3px", "4px", button="3px", lists="4px",
@@ -121,7 +121,7 @@ SHAPES = {
                          nav_checked="box-shadow: none;",
                          card="box-shadow: 0 1px 3px rgba(0,0,0,0.18), 0 0 0 1px $border;",
                          extra="button.suggested-action { box-shadow: 0 1px 2px rgba(0,0,0,0.25); }\n"),
-    # COSMIC: generously rounded, pill buttons, accent-coloured selection text.
+    # COSMIC: generously rounded, pill buttons, accent-colored selection text.
     "cosmic": _shape("12px", "12px", "12px", "12px", button="999px", lists="12px",
                      nav_checked="background: $accent_faint; color: $accent_text; box-shadow: none;"),
     # Windows 11: 8px cards with a hairline border, 4px buttons, a short accent bar on the selection.
@@ -213,13 +213,13 @@ BUNDLED_FONTS = {
     "Ubuntu Sans": ["UbuntuSans[wdth,wght].ttf"], "Selawik": ["selawk.ttf", "selawksb.ttf", "selawkb.ttf"],
 }
 
-# The real font for themes whose font can't be bundled: (font, where to get it, licence note).
+# The real font for themes whose font can't be bundled: (font, where to get it, license note).
 FONT_DOWNLOADS = {
     "windows": ("Segoe UI Variable", "https://learn.microsoft.com/windows/apps/design/downloads/#fonts",
-                "It's a free download from Microsoft; its licence is meant for designing Windows apps. "
+                "It's a free download from Microsoft; its license is meant for designing Windows apps. "
                 "It comes as a .zip: unzip it, then open the .ttf files and choose Install."),
     "macos": ("SF Pro", "https://developer.apple.com/fonts/",
-              "It's a free download from Apple; its licence is meant for designing apps for Apple platforms. "
+              "It's a free download from Apple; its license is meant for designing apps for Apple platforms. "
               "It comes as a Mac installer (.dmg): on Linux, extract the .otf files from it (7-Zip can), "
               "then open them and choose Install."),
     "adwaita": ("Adwaita Sans", "https://gitlab.gnome.org/GNOME/adwaita-fonts",
@@ -242,6 +242,27 @@ def font_to_download(family, installed):
     return FONT_DOWNLOADS[family]
 
 
+def chosen_accent(cfg):
+    """The saved accent: '#rrggbb', SYSTEM, or None for the theme's own (also for anything damaged)."""
+    v = cfg.get("accent")
+    return v if v == SYSTEM or valid_hex(v) else None
+
+
+def theme_fonts_on(cfg):
+    """The "Use the theme's font" setting as a real bool (a damaged config may hold anything)."""
+    v = cfg.get("theme_fonts", True)
+    return v if isinstance(v, bool) else True
+
+
+def prompt_skips(cfg):
+    """The theme families whose font popup was dismissed for good, as a list kept in the config;
+    anything else there (a damaged config) is replaced by an empty list."""
+    v = cfg.get("font_prompt_skip")
+    if not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
+        v = cfg["font_prompt_skip"] = []
+    return v
+
+
 def font_css(family):
     fonts = FONTS.get(family)
     if not fonts:
@@ -252,7 +273,7 @@ def font_css(family):
 
 def font_in_use(family, installed):
     """The first of the theme's fonts that is installed (from a list of family names), else None."""
-    have = {f.lower() for f in installed}
+    have = {f.lower() for f in installed or () if isinstance(f, str)}
     return next((f for f in FONTS.get(family, []) if f.lower() in have), None)
 
 
@@ -278,7 +299,7 @@ def titlebar_css(family):
 
 
 def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
-    """Derive a full palette from a handful of base colours; `over` pins any token exactly."""
+    """Derive a full palette from a handful of base colors; `over` pins any token exactly."""
     dark = scheme == "dark"
     ink = "#ffffff" if dark else "#000000"           # what hover/pressed overlays are made of
     t = {
@@ -388,7 +409,10 @@ def desktop_family(env=None, platform=None):
 
 
 def resolve(theme_id, prefer_dark=True, env=None, platform=None):
-    """Theme setting from the config -> a concrete key of THEMES."""
+    """Theme setting from the config -> a concrete key of THEMES. Anything unexpected (a hand-edited
+    or damaged config: a number, a list) falls back to the classic look instead of crashing."""
+    if not isinstance(theme_id, str):
+        return DEFAULT_THEME
     if theme_id in THEMES:
         return theme_id
     if theme_id == AUTO:
@@ -442,8 +466,8 @@ def portal_accent(value):
 
 
 def kde_accent(text):
-    """The accent colour from a KDE kdeglobals file: [General] AccentColor if set (Plasma 5.25+,
-    also used for the wallpaper-based accent), else the colour scheme's selection colour."""
+    """The accent color from a KDE kdeglobals file: [General] AccentColor if set (Plasma 5.25+,
+    also used for the wallpaper-based accent), else the color scheme's selection color."""
     section, found = None, {}
     for line in (text or "").splitlines():
         line = line.strip()
@@ -460,7 +484,7 @@ def kde_accent(text):
 
 
 def accent_for(theme, accent, system_accent=None):
-    """The accent colour to use: a chosen '#rrggbb', the desktop's, or the theme's own."""
+    """The accent color to use: a chosen '#rrggbb', the desktop's, or the theme's own."""
     if accent == SYSTEM and valid_hex(system_accent):
         return system_accent
     if valid_hex(accent):
@@ -473,7 +497,7 @@ SURFACES = ("bg", "sidebar", "view", "headerbar", "popover", "cell", "cell_hover
 
 
 def retint(c, accent, base_accent):
-    """Move a lightly tinted surface colour from the theme's own accent hue to `accent`'s (how
+    """Move a lightly tinted surface color from the theme's own accent hue to `accent`'s (how
     Material You derives its surfaces). The theme's default accent leaves it unchanged."""
     import colorsys
     if accent == base_accent:
@@ -481,7 +505,7 @@ def retint(c, accent, base_accent):
     h, l, sat = colorsys.rgb_to_hls(*hex_rgb(c))
     ah, _al, asat = colorsys.rgb_to_hls(*hex_rgb(accent))
     _bh, _bl, bsat = colorsys.rgb_to_hls(*hex_rgb(base_accent))
-    sat = sat * min(1.0, asat / bsat) if bsat else 0.0       # a grey accent gives grey surfaces
+    sat = sat * min(1.0, asat / bsat) if bsat else 0.0       # a gray accent gives gray surfaces
     return rgb_hex(colorsys.hls_to_rgb(ah, l, sat))
 
 
@@ -512,7 +536,7 @@ ADW_COLORS = (("accent_color", "accent_text"), ("accent_bg_color", "accent"), ("
 
 
 def adw_css(theme, tok, css_vars):
-    """libadwaita overrides: named colours (all versions) and CSS variables (libadwaita 1.6+)."""
+    """libadwaita overrides: named colors (all versions) and CSS variables (libadwaita 1.6+)."""
     pairs = ADW_COLORS if theme.get("adw", True) else ADW_COLORS[:3]   # classic: only the accent
     out = "".join(f"@define-color {name} {tok[key]};\n" for name, key in pairs)
     if css_vars:
@@ -524,7 +548,7 @@ def adw_css(theme, tok, css_vars):
 def leaves_desktop_alone(theme, accent, system_accent=None):
     """True for the classic look with no accent chosen: libadwaita's widgets stay exactly as they
     were (on libadwaita 1.6+ they keep following the desktop's accent by themselves), and the
-    stylesheet doesn't outrank the desktop's GTK colours. Any chosen accent must win, though."""
+    stylesheet doesn't outrank the desktop's GTK colors. Any chosen accent must win, though."""
     return (not theme.get("adw", True) and not valid_hex(accent)
             and not (accent == SYSTEM and valid_hex(system_accent)))
 

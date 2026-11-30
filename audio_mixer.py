@@ -80,8 +80,8 @@ def vol_of(d):
 
 
 def pan_gains(pan):
-    """(left, right) gain for a pan of -100 (hard left) .. 0 (centre) .. 100 (hard right).
-    A balance law: the near side stays at unity, so a centred channel is untouched."""
+    """(left, right) gain for a pan of -100 (hard left) .. 0 (center) .. 100 (hard right).
+    A balance law: the near side stays at unity, so a centered channel is untouched."""
     p = max(-100.0, min(100.0, float(pan or 0))) / 100
     return (1.0 - max(0.0, p), 1.0 + min(0.0, p))
 
@@ -343,7 +343,7 @@ _tinted_cache = {}
 
 
 def tinted_icon(name, size, rgb):
-    """A theme icon as a pixbuf, recoloured (symbolic SVGs) so it reads on the dark deck keys."""
+    """A theme icon as a pixbuf, recolored (symbolic SVGs) so it reads on the dark deck keys."""
     key = (name, size, rgb)
     if key in _tinted_cache:
         return _tinted_cache[key]
@@ -529,7 +529,7 @@ class Engine:
         self._prev_default_src = None   # ... and default microphone
         self.recorders_raw, self.default_source = [], None
         self.duck = {}        # ch_id -> current ducking factor (1.0 = not ducked)
-        # PipeWire's loopback plays a burst of uninitialised memory when it starts (a loud pop),
+        # PipeWire's loopback plays a burst of uninitialized memory when it starts (a loud pop),
         # so every new link starts muted and is unmuted once settled; a link being replaced keeps
         # playing until its replacement is live (make-before-break, no gap).
         self.fresh = {}       # module id -> creation time (held muted for LINK_SETTLE seconds)
@@ -3633,7 +3633,7 @@ class DeckView(Gtk.Box):
                 rm.connect("clicked", lambda *_: (update(image=None), fill()))
                 imrow.append(rm)
                 row("Image", imrow)
-                # colour
+                # color
                 swr = Gtk.Box(spacing=3)
                 for label, hexc in DECK_COLORS:
                     sb = Gtk.ToggleButton(css_classes=["flat", "swatch"], tooltip_text=label,
@@ -5101,7 +5101,7 @@ class MixerWindow(Adw.ApplicationWindow):
 
         def changed(s):
             v = round(s.get_value())
-            if abs(v) <= 2:                       # snap to centre
+            if abs(v) <= 2:                       # snap to center
                 v = 0
             lab.set_label(pan_label(v))
             if v != obj.get("pan", 0):
@@ -5109,10 +5109,10 @@ class MixerWindow(Adw.ApplicationWindow):
                 self.eng.apply_levels()
                 self.changed()
         sc.connect("value-changed", changed)
-        g = Gtk.GestureClick()                    # double-click the value to centre
+        g = Gtk.GestureClick()                    # double-click the value to center
         g.connect("pressed", lambda _g, n, *_: n == 2 and sc.set_value(0))
         lab.add_controller(g)
-        lab.set_tooltip_text("Double-click to centre")
+        lab.set_tooltip_text("Double-click to center")
         row.add_suffix(Gtk.Label(label="L", css_classes=["sub"]))
         row.add_suffix(sc)
         row.add_suffix(Gtk.Label(label="R", css_classes=["sub"]))
@@ -5346,7 +5346,7 @@ class App(Adw.Application):
     # ------------------------------------------------------------------ appearance
     def _look(self):
         cfg = self.eng.cfg if self.eng else {}
-        return cfg.get("theme", amx_themes.DEFAULT_THEME), cfg.get("accent")
+        return cfg.get("theme", amx_themes.DEFAULT_THEME), amx_themes.chosen_accent(cfg)
 
     def _theme_follows_system(self):
         return self._look()[0] == amx_themes.AUTO and not getattr(self, "_applying", False)
@@ -5377,8 +5377,8 @@ class App(Adw.Application):
 
     @classmethod
     def system_accent(cls):
-        """The desktop's accent colour as '#rrggbb': the settings portal, then KDE's kdeglobals,
-        then libadwaita's (rounded) accent. None when the desktop has no accent colour."""
+        """The desktop's accent color as '#rrggbb': the settings portal, then KDE's kdeglobals,
+        then libadwaita's (rounded) accent. None when the desktop has no accent color."""
         acc = cls._portal_accent()
         if acc:
             return acc
@@ -5428,14 +5428,14 @@ class App(Adw.Application):
             css, tid, acc = amx_themes.render(CSS + fxm.RACK_CSS, theme_id, accent, prefer_dark=prefer_dark,
                                               system_accent=self.system_accent(),
                                               css_vars=(Gtk.get_major_version(), Gtk.get_minor_version()) >= (4, 16),
-                                              fonts=(self.eng.cfg if self.eng else {}).get("theme_fonts", True))
+                                              fonts=amx_themes.theme_fonts_on(self.eng.cfg if self.eng else {}))
             dark = amx_themes.THEMES[tid]["scheme"] == "dark"
             if theme_id != amx_themes.AUTO or dark != sm.get_dark():
                 sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)
         finally:
             self._applying = False
-        # A chosen theme outranks the desktop's ~/.config/gtk-4.0/gtk.css (KDE writes its colour scheme
-        # there, which otherwise recolours libadwaita's cards, popovers and title bar in every theme).
+        # A chosen theme outranks the desktop's ~/.config/gtk-4.0/gtk.css (KDE writes its color scheme
+        # there, which otherwise recolors libadwaita's cards, popovers and title bar in every theme).
         # The classic look keeps the app priority, so that file still applies as before.
         # A chosen accent outranks it too, in the classic look as well.
         prio = (Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
