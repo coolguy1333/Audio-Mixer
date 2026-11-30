@@ -156,6 +156,20 @@ class Themes(unittest.TestCase):
         self.assertIsNone(th.font_in_use("macos", ["Noto Sans"]))
         self.assertEqual(set(th.FONTS), set(th.FAMILIES) - {"amx"})
 
+    def test_font_download_offer(self):
+        self.assertEqual(th.font_to_download("windows", ["Selawik"])[0], "Segoe UI Variable")    # stand-in in use
+        self.assertEqual(th.font_to_download("macos", [])[0], "SF Pro")                         # system font in use
+        self.assertIsNone(th.font_to_download("windows", ["Segoe UI", "Selawik"]))              # real one installed
+        self.assertIsNone(th.font_to_download("breeze", []))           # its font ships with the mixer
+        self.assertIsNone(th.font_to_download("material", ["Google Sans"]))
+        for fam, (font, url, _n) in th.FONT_DOWNLOADS.items():
+            self.assertIn(font, th.FONTS[fam])
+            self.assertTrue(url.startswith("https://"))
+        fonts = os.path.join(ROOT, "assets", "fonts")
+        for fam, files in th.BUNDLED_FONTS.items():
+            for f in files:
+                self.assertTrue(os.path.isfile(os.path.join(fonts, f)), f)
+
     def test_custom_colour_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")
