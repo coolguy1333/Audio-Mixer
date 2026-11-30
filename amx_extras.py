@@ -1754,7 +1754,7 @@ class SettingsPage(Gtk.Box):
         if sys_acc:
             choices.append(("Desktop accent", amx_themes.SYSTEM, sys_acc))
         choices += [(n, h, h) for n, h in amx_themes.ACCENTS]
-        recent = [c.lower() for c in cfg.get("custom_accents", []) if amx_themes.valid_hex(c)]
+        recent = amx_themes.recent_custom(cfg)
         if amx_themes.valid_hex(accent) and accent.lower() not in {c[1] for c in choices} | set(recent):
             recent.insert(0, accent.lower())
         choices += [(f"Custom {h}", h, h) for h in recent]
