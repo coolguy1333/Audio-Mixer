@@ -28,7 +28,8 @@ if [ -n "$missing" ]; then
     echo
     echo "  Arch / CachyOS:  sudo pacman -S python-gobject gtk4 libadwaita python-cairo libpulse gcc rnnoise ffmpeg"
     echo "  Ubuntu 24.04+:   sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 pulseaudio-utils pipewire-pulse gcc ffmpeg"
-    echo "  Fedora:          sudo dnf install python3-gobject gtk4 libadwaita pulseaudio-utils gcc ffmpeg-free"
+    echo "  Fedora:          sudo dnf install python3-gobject python3-cairo gtk4 libadwaita pulseaudio-utils gcc ffmpeg-free"
+    echo "  openSUSE:        sudo zypper install python3-gobject python3-gobject-cairo typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 pulseaudio-utils gcc"
     echo
     echo "Then run this script again."
     exit 1

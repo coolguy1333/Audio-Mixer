@@ -232,6 +232,22 @@ def kwin_window_flags(caption, skip_taskbar=None, keep_above=None):
     return kwin_script(js, f"amx-flags-{os.getpid()}-{kwin_window_flags.n}")
 
 
+def window_flags(caption, skip_taskbar=None, keep_above=None):
+    """Keep a window above others / out of the taskbar: through KWin on KDE Plasma, else wmctrl on other
+    X11 desktops. True on success (GTK 4 has no portable way to do this)."""
+    if kwin_window_flags(caption, skip_taskbar, keep_above):
+        return True
+    if not (amx_system.on_x11() and shutil.which("wmctrl")):
+        return False
+    ok = True
+    for cmd in amx_system.wmctrl_commands(caption, skip_taskbar, keep_above):
+        try:
+            ok = subprocess.run(cmd, capture_output=True, timeout=3).returncode == 0 and ok
+        except (OSError, subprocess.TimeoutExpired):
+            ok = False
+    return ok
+
+
 def kwin_keep_above(caption, on):
     """Ask KWin to keep the window with this title above others. True on success."""
     kwin_keep_above.n = getattr(kwin_keep_above, "n", 0) + 1
@@ -3799,14 +3815,14 @@ class MixerWindow(Adw.ApplicationWindow):
 
         def kwin_rules():
             """Keep the window out of the taskbar / pager / Alt+Tab, and apply always-on-top."""
-            kwin_window_flags(win_title, skip_taskbar=True, keep_above=bool(ws.get("on_top")))
+            window_flags(win_title, skip_taskbar=True, keep_above=bool(ws.get("on_top")))
             return False
 
         def set_on_top(on):
             ws["on_top"] = on
             self.changed()
-            if not kwin_window_flags(win_title, skip_taskbar=True, keep_above=on) and on:
-                self.toast("Always on top needs KDE Plasma (KWin)")
+            if not window_flags(win_title, skip_taskbar=True, keep_above=on) and on:
+                self.toast("Always on top needs KDE Plasma, or wmctrl on an X11 desktop")
                 pin.set_active(False)
                 return
             GLib.timeout_add(500, kwin_rules)
@@ -5321,15 +5337,18 @@ class App(Adw.Application):
                 self._wait_win = None
             return True
         if not shutil.which("pactl"):
+            hint = amx_system.install_hint({"arch": "libpulse", "debian": "pulseaudio-utils",
+                                            "fedora": "pulseaudio-utils", "suse": "pulseaudio-utils"})
             title, desc = ("pactl is missing",
-                           "The mixer controls your sound through pactl. Install it (on Arch: "
-                           "sudo pacman -S libpulse), then start the mixer again.")
+                           f"The mixer controls your sound through pactl. Install it:\n{hint}\n"
+                           "then start the mixer again.")
         else:
             title, desc = ("Waiting for the sound server…",
                            "PipeWire (with pipewire-pulse) or PulseAudio isn't answering yet. "
                            "The mixer starts as soon as it does.\n\nIf this doesn't go away, "
-                           "check that pipewire-pulse is installed and running:\n"
-                           "systemctl --user status pipewire-pulse")
+                           "check that the sound server is installed and running:\n"
+                           "systemctl --user status pipewire-pulse   (PipeWire)\n"
+                           "pulseaudio --check -v   (PulseAudio)")
         if not self.start_hidden:
             if not self._wait_win:
                 self._wait_win = Adw.ApplicationWindow(application=self, title="Audio Mixer",
