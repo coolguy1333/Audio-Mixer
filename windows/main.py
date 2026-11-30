@@ -253,9 +253,16 @@ class Shell:
                 """The page saw Windows switch light/dark mode: the title bars follow."""
                 shell.apply_look()
                 return True
+
+            def open_colors(self_):
+                """Windows Settings > Personalization > Colors, where Transparency effects (needed for
+                Mica) is switched on."""
+                if sys.platform == "win32":
+                    os.startfile("ms-settings:colors")   # noqa: S606
+                return True
         return Api()
 
-    # ---- the Windows 11 look: title bar colour and Mica, per window
+    # ---- the Windows 11 look: title bar color and Mica, per window
     def _look(self):
         c = self.app.lib.cfg
         return c.get("look", "win11"), sb_look.light_mode(), bool(c.get("mica"))
@@ -291,6 +298,11 @@ class Shell:
             self.window.events.shown += lambda: self._style(self.window)
             if self._pcfg().get("open"):
                 self.open_popout()                   # it was open last time
+            # Mica needs a see-through WebView2, and WebView2 only honors that reliably when it's set
+            # before the control is created (its documented environment variable, ARGB hex). Without it,
+            # the page's solid default background covers the backdrop (seen on a real Windows machine).
+            if self._look()[2] and self._look()[0] != "classic" and sb_look.mica_supported():
+                os.environ["WEBVIEW2_DEFAULT_BACKGROUND_COLOR"] = "00000000"
             # Edge WebView2 only: older engines can't run the page; the browser is better then
             webview.start(gui="edgechromium" if sys.platform == "win32" else None)
             return True

@@ -162,6 +162,10 @@ class Library:
             cfg["look"] = "classic"      # set up before the Windows 11 look existed: keep the look it had
         for k, v in self.DEFAULTS.items():
             cfg.setdefault(k, v)
+        if cfg.get("look") not in ("win11", "classic"):     # a hand-edited or damaged value
+            cfg["look"] = self.DEFAULTS["look"]
+        if not isinstance(cfg.get("mica"), bool):           # "no" must not count as on
+            cfg["mica"] = False
         cfg.setdefault("sounds", [])
         new_token = not isinstance(cfg.get("token"), str) or len(cfg.get("token") or "") < 16
         if not isinstance(cfg.get("token"), str) or len(cfg["token"]) < 16:

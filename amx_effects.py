@@ -657,7 +657,7 @@ def fmt(p, v):
 
 
 def param_row(p, value, on_change, compact=False):
-    """A labelled slider (or switch) for one parameter."""
+    """A labeled slider (or switch) for one parameter."""
     if p.get("kind") == "toggle":
         row = Adw.SwitchRow(title=p["label"], active=value >= 0.5)
         row.connect("notify::active", lambda r, _x: on_change(1.0 if r.get_active() else 0.0))

@@ -547,7 +547,7 @@ static void od_run(inst_t *I, float *const in[2], float *out[2], unsigned n) {
     for (int c = 0; c < 2; c++)
         for (unsigned i = 0; i < n; i++) {
             float x = bq_run(&S->pre, c, in[c][i]) * g;
-            x = x > 0 ? tanhf(x) : tanhf(x * 0.7f) / 0.7f * 0.85f;   /* asymmetric: a little even-order colour */
+            x = x > 0 ? tanhf(x) : tanhf(x * 0.7f) / 0.7f * 0.85f;   /* asymmetric: a little even-order color */
             x = bq_run(&S->dc, c, bq_run(&S->tone, c, x));
             out[c][i] = x * lvl * 0.7f;
         }
@@ -968,7 +968,7 @@ static void bloud_run(inst_t *I, float *const in[2], float *out[2], unsigned n) 
 static const char *const bloud_cn[] = {"Enabled", "Amount", "Bass Frequency", "Treble", "Output"};
 static const float bloud_cr[][3] = {{0, 1, 0}, {0, 18, 6}, {40, 250, 100}, {0, 1, 0.35f}, {-24, 6, -3}};
 
-/* ---- crystalizer: emphasise sample-to-sample change (sharpens transients) */
+/* ---- crystalizer: emphasize sample-to-sample change (sharpens transients) */
 typedef struct { float prev[2]; } cryst_t;
 static void cryst_run(inst_t *I, float *const in[2], float *out[2], unsigned n) {
     cryst_t *S = I->st;

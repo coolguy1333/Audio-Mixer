@@ -1,4 +1,4 @@
-"""The Windows 11 look: the user's accent colours and light/dark mode from the registry, and the
+"""The Windows 11 look: the user's accent colors and light/dark mode from the registry, and the
 window's dark title bar and Mica backdrop through DWM.
 
 Everything here fails quietly: on Windows 10, on other systems (the phone page, tests) or with an
@@ -74,6 +74,17 @@ def light_mode():
         return False
 
 
+def transparency():
+    """Windows' "Transparency effects" setting (Settings > Personalization > Colors). Mica needs it:
+    with it off, Windows draws a plain color instead. Missing means on (Windows' default)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        return bool(_reg(PERSONALIZE, "EnableTransparency"))
+    except OSError:
+        return True
+
+
 def build():
     try:
         return sys.getwindowsversion().build if sys.platform == "win32" else 0
@@ -102,7 +113,7 @@ def _extend_frame(hwnd, whole):
 
 
 def style_window(form, look, light, mica):
-    """Title bar colour and backdrop for a pywebview (WinForms + WebView2) window. Runs on the
+    """Title bar color and backdrop for a pywebview (WinForms + WebView2) window. Runs on the
     window's UI thread. Mica needs the page, the WebView2 control and the form to be see-through,
     with DWM's frame extended over the whole window, so the backdrop shows behind the page."""
     if sys.platform != "win32" or form is None:
