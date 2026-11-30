@@ -138,6 +138,44 @@ SHAPES = {
 }
 
 
+# Title-bar window buttons per desktop: (CSS, button layout). A layout of None keeps the
+# desktop's own order and side; "close,minimize,maximize:" puts them on the left like macOS.
+_CTL = "windowcontrols > button"
+CONTROLS = {
+    "breeze": (f"{_CTL} > image {{ background: none; }}\n"
+               f"{_CTL}:hover > image {{ background: $checked; }}\n"
+               f"{_CTL}.close:hover > image {{ background: #da4453; color: #ffffff; }}\n", None),
+    "yaru": (f"{_CTL}.close > image {{ background: $checked; }}\n"
+             f"{_CTL}.close:hover > image {{ background: $accent; color: $accent_fg; }}\n", None),
+    "mint": (f"{_CTL} > image {{ background: none; }}\n"
+             f"{_CTL}:hover > image {{ background: $checked; }}\n"
+             f"{_CTL}.close:hover > image {{ background: $accent; color: $accent_fg; }}\n", None),
+    "greybird": (f"{_CTL} > image {{ border-radius: 3px; background: none; }}\n"
+                 f"{_CTL}:hover > image {{ background: $checked; box-shadow: inset 0 0 0 1px $border; }}\n"
+                 f"{_CTL}.close:hover > image {{ background: #c0392b; color: #ffffff; }}\n", None),
+    "elementary": (f"{_CTL} > image {{ background: none; }}\n"
+                   f"{_CTL}:hover > image {{ background: $hover; }}\n", None),
+    "cosmic": (f"{_CTL} > image {{ background: $checked; }}\n"
+               f"{_CTL}:hover > image {{ background: $accent_faint; color: $accent_text; }}\n", None),
+    # Windows 11: wide square buttons flush with the top edge; close turns red.
+    "windows": (f"{_CTL} {{ border-radius: 0; min-width: 46px; min-height: 32px; margin: 0; padding: 0; }}\n"
+                f"{_CTL} > image {{ background: none; }}\n"
+                f"{_CTL}:hover {{ background: $hover; }}\n"
+                f"{_CTL}.close:hover {{ background: #c42b1c; color: #ffffff; }}\n"
+                "windowcontrols { margin: 0; }\n", ":minimize,maximize,close"),
+    # macOS: red / yellow / green "traffic lights" on the left; symbols show on hover.
+    "macos": (f"{_CTL} {{ min-width: 20px; min-height: 20px; margin: 0 1px; padding: 0; }}\n"
+              f"{_CTL} > image {{ min-width: 12px; min-height: 12px; padding: 0; -gtk-icon-size: 10px; "
+              f"color: transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12); }}\n"
+              f"{_CTL}.close > image {{ background: #ff5f57; }}\n"
+              f"{_CTL}.minimize > image {{ background: #febc2e; }}\n"
+              f"{_CTL}.maximize > image {{ background: #28c840; }}\n"
+              f"windowcontrols:hover > button > image {{ color: rgba(0,0,0,0.55); }}\n"
+              f"{_CTL}:hover, {_CTL}:active {{ background: none; }}\n", "close,minimize,maximize:"),
+    "material": (f"{_CTL}:hover > image {{ background: $accent_faint; }}\n", None),
+}
+
+
 def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
     """Derive a full palette from a handful of base colours; `over` pins any token exactly."""
     dark = scheme == "dark"
@@ -161,6 +199,8 @@ def _theme(family, scheme, *, bg, sidebar, view, cell, fg, accent, **over):
         "adw": True,     # also restyle libadwaita's own widgets (window, sidebar, cards, popovers)
     }
     t.update(SHAPES.get(family, {}))
+    css, t["layout"] = CONTROLS.get(family, ("", None))
+    t["extra_css"] += css
     t.update(over)
     return t
 
@@ -211,10 +251,12 @@ THEMES = {
     # Material 3 baseline scheme (surface / surface-container tones, primary #6750a4).
     "material-dark": _theme("material", "dark", bg="#141218", sidebar="#1d1b20", view="#141218",
                             cell="#211f26", fg="#e6e0e9", accent="#d0bcff", tile="#2b2930", tile_hover="#36343b",
-                            checked="rgba(208,188,255,0.16)", danger="#f2b8b5"),
+                            checked="rgba(208,188,255,0.16)", danger="#f2b8b5",
+                            tint_surfaces=True),
     "material-light": _theme("material", "light", bg="#fef7ff", sidebar="#f7f2fa", view="#fef7ff",
                              cell="#f3edf7", fg="#1d1b20", accent="#6750a4", tile="#ece6f0", tile_hover="#e6e0e9",
-                             checked="rgba(103,80,164,0.12)", danger="#b3261e"),
+                             checked="rgba(103,80,164,0.12)", danger="#b3261e",
+                             tint_surfaces=True),
 }
 
 
@@ -318,9 +360,29 @@ def accent_for(theme, accent, system_accent=None):
     return theme["accent"]
 
 
+SURFACES = ("bg", "sidebar", "view", "headerbar", "popover", "cell", "cell_hover", "cell_empty",
+            "cell_empty_hover", "tile", "tile_hover", "rack_top", "rack_bottom", "trough")
+
+
+def retint(c, accent, base_accent):
+    """Move a lightly tinted surface colour from the theme's own accent hue to `accent`'s (how
+    Material You derives its surfaces). The theme's default accent leaves it unchanged."""
+    import colorsys
+    if accent == base_accent:
+        return c
+    h, l, sat = colorsys.rgb_to_hls(*hex_rgb(c))
+    ah, _al, asat = colorsys.rgb_to_hls(*hex_rgb(accent))
+    _bh, _bl, bsat = colorsys.rgb_to_hls(*hex_rgb(base_accent))
+    sat = sat * min(1.0, asat / bsat) if bsat else 0.0       # a grey accent gives grey surfaces
+    return rgb_hex(colorsys.hls_to_rgb(ah, l, sat))
+
+
 def tokens(theme, accent):
     """All $placeholders for the CSS template."""
     t = {k: v for k, v in theme.items() if isinstance(v, str)}
+    if theme.get("tint_surfaces"):
+        for k in SURFACES:
+            t[k] = retint(t[k], accent, theme["accent"])
     dark = theme["scheme"] == "dark"
     # Accent used as text/lines on the background: nudge it toward readable when it's too close.
     lum = luminance(accent)

@@ -118,6 +118,22 @@ class Themes(unittest.TestCase):
         self.assertIsNone(th.kde_accent("[General]\nAccentColor=red\n"))
         self.assertIsNone(th.kde_accent(""))
 
+    def test_material_surfaces_follow_the_accent(self):
+        m = th.THEMES["material-light"]
+        self.assertEqual(th.tokens(m, m["accent"])["cell"], m["cell"])        # default accent: as designed
+        green = th.tokens(m, "#3a944a")
+        r, g, b = th.hex_rgb(green["cell"])
+        self.assertGreater(g, r)                                              # tinted green now, not purple
+        grey = th.tokens(m, "#808080")["cell"]
+        self.assertEqual(len({grey[1:3], grey[3:5], grey[5:7]}), 1)          # grey accent: neutral grey
+        self.assertEqual(th.tokens(th.THEMES["breeze-dark"], "#3a944a")["cell"], th.THEMES["breeze-dark"]["cell"])
+
+    def test_title_bar_buttons(self):
+        self.assertEqual(th.THEMES["macos-dark"]["layout"], "close,minimize,maximize:")
+        self.assertEqual(th.THEMES["windows-light"]["layout"], ":minimize,maximize,close")
+        self.assertIsNone(th.THEMES["breeze-dark"]["layout"])                # keeps the desktop's own order
+        self.assertNotIn("windowcontrols", th.render(TEMPLATE)[0])           # classic untouched
+
     def test_custom_colour_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")
