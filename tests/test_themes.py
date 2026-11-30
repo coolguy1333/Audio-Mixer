@@ -72,7 +72,7 @@ class Themes(unittest.TestCase):
         css, _t, _a = th.render(TEMPLATE, "not-a-theme; }")
         self.assertNotIn("not-a-theme", css)
 
-    def test_accent_text_colour_contrasts(self):
+    def test_accent_text_color_contrasts(self):
         self.assertEqual(th.on_color("#ffffff"), "#000000")
         self.assertEqual(th.on_color("#1a1a1a"), "#ffffff")
         tok = th.tokens(th.THEMES["adwaita-light"], "#f6d32d")      # yellow on white: darkened for text
@@ -178,7 +178,28 @@ class Themes(unittest.TestCase):
         self.assertTrue(th.leaves_desktop_alone(amx, th.SYSTEM, None))       # no desktop accent known
         self.assertFalse(th.leaves_desktop_alone(th.THEMES["breeze-dark"], None))
 
-    def test_custom_colour_codes(self):
+    def test_damaged_config_values(self):
+        for theme in (None, 5, ["x"], {"a": 1}, "", "nope"):
+            css, tid, _a = th.render(TEMPLATE, theme)                     # never crashes: classic look
+            self.assertEqual(tid, th.DEFAULT_THEME)
+        self.assertIs(th.theme_fonts_on({"theme_fonts": "no"}), True)
+        self.assertIs(th.theme_fonts_on({"theme_fonts": False}), False)
+        self.assertIs(th.theme_fonts_on({}), True)
+        for bad in ("macos", 5, {"x": 1}, ["windows", 5]):
+            cfg = {"font_prompt_skip": bad}
+            self.assertEqual(th.prompt_skips(cfg), [])
+            self.assertEqual(cfg["font_prompt_skip"], [])
+        cfg = {"font_prompt_skip": ["macos"]}
+        th.prompt_skips(cfg).append("windows")
+        self.assertEqual(cfg["font_prompt_skip"], ["macos", "windows"])  # the same list, kept in the config
+        for bad in ({"x": 1}, ["#ffffff"], 5, "#12345", "red"):
+            self.assertIsNone(th.chosen_accent({"accent": bad}))
+        self.assertEqual(th.chosen_accent({"accent": "#ABCDEF"}), "#ABCDEF")
+        self.assertEqual(th.chosen_accent({"accent": th.SYSTEM}), th.SYSTEM)
+        self.assertIsNone(th.font_in_use("windows", None))
+        self.assertEqual(th.font_in_use("windows", [None, 5, "Selawik"]), "Selawik")
+
+    def test_custom_color_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")
         for bad in ("", None, "#ff880", "orange", "#ff8800;}", "#gg0000"):
@@ -194,7 +215,7 @@ class Themes(unittest.TestCase):
         self.assertEqual(len(cfg["custom_accents"]), th.MAX_RECENT)
         self.assertEqual(cfg["custom_accents"][0], "#000009")
 
-    def test_recent_custom_colours_bad_config(self):
+    def test_recent_custom_colors_bad_config(self):
         # a hand-edited config must not break Settings
         for bad in (5, "#ff8800", None, {"a": 1}, ["#ff8800", 3, None, "x", "#AABBCC"]):
             cfg = {"custom_accents": bad}

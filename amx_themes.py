@@ -242,6 +242,27 @@ def font_to_download(family, installed):
     return FONT_DOWNLOADS[family]
 
 
+def chosen_accent(cfg):
+    """The saved accent: '#rrggbb', SYSTEM, or None for the theme's own (also for anything damaged)."""
+    v = cfg.get("accent")
+    return v if v == SYSTEM or valid_hex(v) else None
+
+
+def theme_fonts_on(cfg):
+    """The "Use the theme's font" setting as a real bool (a damaged config may hold anything)."""
+    v = cfg.get("theme_fonts", True)
+    return v if isinstance(v, bool) else True
+
+
+def prompt_skips(cfg):
+    """The theme families whose font popup was dismissed for good, as a list kept in the config;
+    anything else there (a damaged config) is replaced by an empty list."""
+    v = cfg.get("font_prompt_skip")
+    if not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
+        v = cfg["font_prompt_skip"] = []
+    return v
+
+
 def font_css(family):
     fonts = FONTS.get(family)
     if not fonts:
@@ -252,7 +273,7 @@ def font_css(family):
 
 def font_in_use(family, installed):
     """The first of the theme's fonts that is installed (from a list of family names), else None."""
-    have = {f.lower() for f in installed}
+    have = {f.lower() for f in installed or () if isinstance(f, str)}
     return next((f for f in FONTS.get(family, []) if f.lower() in have), None)
 
 
@@ -388,7 +409,10 @@ def desktop_family(env=None, platform=None):
 
 
 def resolve(theme_id, prefer_dark=True, env=None, platform=None):
-    """Theme setting from the config -> a concrete key of THEMES."""
+    """Theme setting from the config -> a concrete key of THEMES. Anything unexpected (a hand-edited
+    or damaged config: a number, a list) falls back to the classic look instead of crashing."""
+    if not isinstance(theme_id, str):
+        return DEFAULT_THEME
     if theme_id in THEMES:
         return theme_id
     if theme_id == AUTO:

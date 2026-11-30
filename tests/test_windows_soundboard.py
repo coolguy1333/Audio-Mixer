@@ -84,6 +84,13 @@ class Library(Base):
         self.assertEqual([x["id"] for x in self.lib.sounds], [b["id"], a["id"]])
         self.assertEqual(self.lib.sound("boom")["id"], a["id"])          # by name too
 
+    def test_damaged_look_settings(self):
+        import sb_library
+        self.lib.cfg.update(look=["x"], mica="no")
+        self.lib.save()
+        lib = sb_library.Library()
+        self.assertEqual((lib.cfg["look"], lib.cfg["mica"]), ("win11", False))
+
     def test_settings_persist(self):
         self.lib.add_file(self.file("a.wav", wav_bytes()))
         self.lib.cfg["volume"] = 70
