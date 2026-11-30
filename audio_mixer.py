@@ -37,6 +37,7 @@ import amx_effects as fxm  # noqa: E402
 import amx_extras as ext  # noqa: E402
 import amx_games  # noqa: E402
 import amx_system  # noqa: E402
+import amx_themes  # noqa: E402
 
 APP_ID = "io.github.lawsonf.AudioMixer"
 CONF = os.environ.get("AMX_CONFIG") or os.path.join(
@@ -149,6 +150,86 @@ def add_app_icons():
     if not _icons_added and os.path.isdir(ICON_DIR):
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(ICON_DIR)
         _icons_added = True
+
+
+FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts")
+_fonts_added = False
+
+
+def _fontconfig():
+    import ctypes
+    import ctypes.util
+    lib = ctypes.CDLL(ctypes.util.find_library("fontconfig") or "libfontconfig.so.1")
+    lib.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    lib.FcConfigAppFontAddFile.restype = ctypes.c_int
+    return lib
+
+
+def _font_map():
+    gi.require_version("PangoCairo", "1.0")
+    gi.require_version("PangoFc", "1.0")
+    from gi.repository import PangoCairo, PangoFc  # noqa: F401  (PangoFc: config_changed)
+    return PangoCairo.FontMap.get_default()
+
+
+def installed_fonts():
+    """Font family names Pango can use right now (bundled ones included once loaded)."""
+    try:
+        return [f.get_name() for f in _font_map().list_families()]
+    except (ImportError, ValueError, AttributeError):
+        return []
+
+
+_font_files_seen = None
+_FONT_EXT = (".ttf", ".otf", ".ttc", ".otc", ".pfb", ".woff", ".woff2")
+
+
+def _font_files():
+    """Every font file in the usual font folders (a few thousand paths: about a millisecond)."""
+    data = GLib.get_user_data_dir()
+    roots = [os.path.join(data, "fonts"), os.path.expanduser("~/.fonts"), "/usr/local/share/fonts", "/usr/share/fonts"]
+    roots += [os.path.join(d, "fonts") for d in GLib.get_system_data_dirs()]
+    found = set()
+    for root in dict.fromkeys(roots):
+        for dirpath, _dirs, files in os.walk(root):
+            found.update(os.path.join(dirpath, f) for f in files if f.lower().endswith(_FONT_EXT))
+    return found
+
+
+def add_bundled_fonts(rescan=False):
+    """Let the themes use the fonts in assets/fonts, for this app only. A family that is already
+    installed is left alone, so the user's own copy always wins. With `rescan`, also pick up fonts
+    installed since the mixer started (e.g. one the font popup sent the user to): they are added to
+    the running font configuration, since fontconfig itself doesn't notice them reliably. Failing
+    quietly is fine: the themes then fall back to the system font."""
+    global _fonts_added, _font_files_seen
+    if (_fonts_added and not rescan) or not os.path.isdir(FONT_DIR):
+        return
+    try:
+        lib, fm = _fontconfig(), _font_map()
+        if rescan and _fonts_added:
+            now = _font_files()
+            new = now - (_font_files_seen or set())
+            _font_files_seen = now
+            added = sum(lib.FcConfigAppFontAddFile(None, os.fsencode(p)) for p in sorted(new))
+            if added:
+                fm.config_changed()
+            return
+        _fonts_added = True
+        _font_files_seen = _font_files()
+        have = {f.get_name().lower() for f in fm.list_families()}
+        added = 0
+        for family, files in amx_themes.BUNDLED_FONTS.items():
+            if family.lower() in have:
+                continue
+            for name in files:
+                path = os.path.join(FONT_DIR, name)
+                if os.path.isfile(path):
+                    added += lib.FcConfigAppFontAddFile(None, os.fsencode(path))   # None: current config
+        if added:
+            fm.config_changed()
+    except (ImportError, ValueError, OSError, AttributeError) as e:
+        print(f"Bundled fonts not loaded: {e}", file=sys.stderr)
 
 
 def safe_icon(name, fallback="audio-volume-high-symbolic"):
@@ -1299,47 +1380,47 @@ def save_config(cfg):
 
 
 # --------------------------------------------------------------------------- widgets
-CSS = b"""
-.sidebar-pane { background: #1a1a1a; }
+CSS = """
+.sidebar-pane { background: $sidebar; }
 .side-head { font-size: 15px; font-weight: 600; padding: 6px 4px; }
-.navbtn { padding: 9px 12px; border-radius: 6px; background: transparent; }
-.navbtn:hover { background: rgba(255,255,255,0.05); }
-.navbtn:checked { background: rgba(255,255,255,0.09); box-shadow: inset 3px 0 0 #35aef5; }
-.devbtn { padding: 8px 12px; border-radius: 6px; background: transparent; }
-.devbtn:hover { background: rgba(255,255,255,0.05); }
-.cell, .mixhead { background: #2b2b2b; border-radius: 6px; padding: 10px 12px; }
-.mixhead:hover { background: #313131; }
-.cell-empty { background: #262626; border-radius: 6px; min-height: 40px; }
-.cell-empty:hover { background: #303030; }
-.tile { background: #3a3a3a; border-radius: 8px; min-width: 56px; min-height: 56px; }
-.tile:hover { background: #454545; }
-.bigtile { background: #3a3a3a; border-radius: 28px; min-width: 220px; min-height: 220px; }
+.navbtn { padding: 9px 12px; border-radius: $nav_radius; background: transparent; }
+.navbtn:hover { background: $hover; }
+.navbtn:checked { background: $checked; box-shadow: inset 3px 0 0 $accent; }
+.devbtn { padding: 8px 12px; border-radius: $nav_radius; background: transparent; }
+.devbtn:hover { background: $hover; }
+.cell, .mixhead { background: $cell; border-radius: $radius; padding: 10px 12px; }
+.mixhead:hover { background: $cell_hover; }
+.cell-empty { background: $cell_empty; border-radius: $radius; min-height: 40px; }
+.cell-empty:hover { background: $cell_empty_hover; }
+.tile { background: $tile; border-radius: $tile_radius; min-width: 56px; min-height: 56px; }
+.tile:hover { background: $tile_hover; }
+.bigtile { background: $tile; border-radius: 28px; min-width: 220px; min-height: 220px; }
 .dlg-name { font-size: 20px; font-weight: 600; min-height: 44px; }
 .chname, .mixname { font-size: 15px; font-weight: 600; }
 .sub { opacity: .6; font-size: 0.9em; }
 .page-title { font-size: 34px; font-weight: 600; }
 .mutebtn { background: transparent; border-radius: 6px; min-width: 30px; min-height: 30px; padding: 0; }
-.mutebtn:checked { background: transparent; color: #ff6b6b; }
+.mutebtn:checked { background: transparent; color: $danger; }
 scale.mscale trough { background: transparent; min-height: 22px; border: none; box-shadow: none; }
 scale.mscale trough highlight, scale.mscale trough fill { background: transparent; border: none; }
-scale.mscale slider { min-width: 16px; min-height: 16px; border-radius: 50%; background: #35aef5;
-  border: none; box-shadow: 0 0 0 3px rgba(53,174,245,0.28); margin: 0; }
-scale.plain trough highlight, scale.plain trough fill { background: #35aef5; }
-scale.plain slider { background: #35aef5; min-width: 18px; min-height: 18px; }
-.deck-device { background: linear-gradient(180deg, #232326, #141416); border-radius: 30px;
+scale.mscale slider { min-width: 16px; min-height: 16px; border-radius: 50%; background: $accent;
+  border: none; box-shadow: 0 0 0 3px $accent_soft; margin: 0; }
+scale.plain trough highlight, scale.plain trough fill { background: $accent; }
+scale.plain slider { background: $accent; min-width: 18px; min-height: 18px; }
+.deck-device { background: linear-gradient(180deg, $deck_top, $deck_bottom); border-radius: 30px;
   padding: 26px 26px 14px 26px; box-shadow: 0 14px 34px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.07);
-  border: 1px solid #2c2c30; }
-.deck-brand { font-size: 9px; letter-spacing: 4px; color: #55565c; font-weight: 700; }
+  border: 1px solid $deck_border; }
+.deck-brand { font-size: 9px; letter-spacing: 4px; color: $deck_brand; font-weight: 700; }
 .deck-page-name { font-weight: 600; }
-.page-dot { min-width: 18px; min-height: 18px; padding: 0 2px; font-size: 10px; color: #35aef5; }
+.page-dot { min-width: 18px; min-height: 18px; padding: 0 2px; font-size: 10px; color: $accent_text; }
 .swatch { min-width: 24px; min-height: 24px; padding: 3px; border-radius: 999px; }
-.swatch:checked { box-shadow: inset 0 0 0 2px #35aef5; background: transparent; }
-.deck-popout { background: #111113; }
+.swatch:checked { box-shadow: inset 0 0 0 2px $accent; background: transparent; }
+.deck-popout { background: $popout; }
 .dimbtn { opacity: .45; }
 .sb-pad { padding: 10px 12px; }
-.sb-pad:hover { background: #313131; }
+.sb-pad:hover { background: $cell_hover; }
 .dimbtn:hover { opacity: 1; }
-"""
+$extra_css"""
 
 
 class Meter(Gtk.DrawingArea):
@@ -1368,7 +1449,7 @@ class Meter(Gtk.DrawingArea):
         th = 6
         y = (h - th) / 2
         self._rr(cr, 0, y, w, th, th / 2)
-        cr.set_source_rgb(0.28, 0.28, 0.28)
+        cr.set_source_rgb(*TROUGH)               # follows the theme (lighter on light themes)
         cr.fill_preserve()
         cr.clip()
         if self.level > 0:
@@ -2002,6 +2083,7 @@ def fx_choices(obj):
             out.append((f"Rack: {fxm.RACK[u['type']]['title']}", "rack:" + u["type"]))
     return out
 BLUE, RED, GREY = (0.208, 0.682, 0.961), (1.0, 0.42, 0.42), (0.55, 0.55, 0.55)
+TROUGH = (0.28, 0.28, 0.28)       # level-meter track; App.apply_theme sets both this and BLUE
 DECK_COLORS = [("Automatic", None), ("Blue", "#35aef5"), ("White", "#eeeeee"), ("Green", "#73d95a"),
                ("Yellow", "#fad94d"), ("Orange", "#ff9940"), ("Red", "#ff6b6b"), ("Pink", "#ff80bf"),
                ("Purple", "#b880ff")]
@@ -3992,6 +4074,7 @@ class MixerWindow(Adw.ApplicationWindow):
         self.structure_changed()
         self.deck_layout_changed()
         self.rebuild_soundboards()
+        self.app.apply_theme()
         self.toast("Configuration imported")
 
     def open_rack_window(self, obj):
@@ -5234,12 +5317,19 @@ class App(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         Gtk.Window.set_default_icon_name(APP_ID)
-        prov = Gtk.CssProvider()
-        prov.load_from_data(CSS + fxm.RACK_CSS)
+        self.css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Gdk.Display.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        sm = Adw.StyleManager.get_default()
+        sm.connect("notify::dark", lambda *_: self._theme_follows_system() and self.apply_theme())
+        if hasattr(sm.props, "accent_color_rgba"):            # libadwaita 1.6+
+            sm.connect("notify::accent-color-rgba", lambda *_: self._accent_follows_system() and self.apply_theme())
+        self._watch_portal()
+        self.apply_theme()
+        # windows opened later (deck and soundboard pop-outs, rack, dialogs) get the theme's buttons too
+        Gtk.Window.get_toplevels().connect(
+            "items-changed", lambda *_: GLib.idle_add(self.apply_button_layout))
         q = Gio.SimpleAction.new("quit", None)
         q.connect("activate", lambda *_: self.shutdown())
         self.add_action(q)
@@ -5253,6 +5343,160 @@ class App(Adw.Application):
         for sig in (signal.SIGINT, signal.SIGTERM):
             add_signal(GLib.PRIORITY_DEFAULT, sig, self.shutdown)
 
+    # ------------------------------------------------------------------ appearance
+    def _look(self):
+        cfg = self.eng.cfg if self.eng else {}
+        return cfg.get("theme", amx_themes.DEFAULT_THEME), cfg.get("accent")
+
+    def _theme_follows_system(self):
+        return self._look()[0] == amx_themes.AUTO and not getattr(self, "_applying", False)
+
+    def _accent_follows_system(self):
+        return self._look()[1] == amx_themes.SYSTEM and not getattr(self, "_applying", False)
+
+    _PORTAL = ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings")
+
+    @classmethod
+    def _portal_accent(cls):
+        """The exact accent from the desktop's settings portal, or None. (libadwaita rounds it to
+        the nearest of its nine presets, so it can't be used for "Desktop accent".)"""
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            for method, args in (("ReadOne", ("org.freedesktop.appearance", "accent-color")),
+                                 ("Read", ("org.freedesktop.appearance", "accent-color"))):
+                try:
+                    res = bus.call_sync(cls._PORTAL[0], cls._PORTAL[1], cls._PORTAL[2], method,
+                                        GLib.Variant("(ss)", args), None, Gio.DBusCallFlags.NONE, 300, None)
+                    return amx_themes.portal_accent(res.unpack()[0])
+                except GLib.Error as e:
+                    if "UnknownMethod" not in str(e):     # older portals only have Read
+                        return None
+        except GLib.Error:
+            pass
+        return None
+
+    @classmethod
+    def system_accent(cls):
+        """The desktop's accent colour as '#rrggbb': the settings portal, then KDE's kdeglobals,
+        then libadwaita's (rounded) accent. None when the desktop has no accent colour."""
+        acc = cls._portal_accent()
+        if acc:
+            return acc
+        try:
+            with open(os.path.join(GLib.get_user_config_dir(), "kdeglobals")) as f:
+                acc = amx_themes.kde_accent(f.read())
+            if acc:
+                return acc
+        except OSError:
+            pass
+        sm = Adw.StyleManager.get_default()
+        try:
+            if not sm.get_system_supports_accent_colors():
+                return None
+            c = sm.get_accent_color_rgba()
+        except (AttributeError, TypeError):
+            return None
+        return amx_themes.rgb_hex((c.red, c.green, c.blue))
+
+    def _watch_portal(self):
+        """Re-apply when the desktop's accent changes (the portal signals it)."""
+        def changed(_c, _s, _p, _i, _sig, params):
+            ns, key = params.unpack()[:2]
+            if ns == "org.freedesktop.appearance" and key == "accent-color" and self._accent_follows_system():
+                self.apply_theme()
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            bus.signal_subscribe(self._PORTAL[0], self._PORTAL[2], "SettingChanged", self._PORTAL[1], None,
+                                 Gio.DBusSignalFlags.NONE, changed)
+        except GLib.Error:
+            pass
+
+    def apply_theme(self):
+        """(Re)build the stylesheet from the configured theme and accent; safe to call any time."""
+        global BLUE, TROUGH
+        theme_id, accent = self._look()
+        add_app_icons()                                # themes use bundled title-bar button icons
+        add_bundled_fonts()                            # ...and bundled fonts
+        sm = Adw.StyleManager.get_default()
+        self._applying = True
+        try:
+            if theme_id == amx_themes.AUTO:          # follow the desktop's dark/light preference
+                sm.set_color_scheme(Adw.ColorScheme.DEFAULT)
+                prefer_dark = sm.get_dark() if sm.get_system_supports_color_schemes() else True
+            else:
+                prefer_dark = True
+            css, tid, acc = amx_themes.render(CSS + fxm.RACK_CSS, theme_id, accent, prefer_dark=prefer_dark,
+                                              system_accent=self.system_accent(),
+                                              css_vars=(Gtk.get_major_version(), Gtk.get_minor_version()) >= (4, 16),
+                                              fonts=(self.eng.cfg if self.eng else {}).get("theme_fonts", True))
+            dark = amx_themes.THEMES[tid]["scheme"] == "dark"
+            if theme_id != amx_themes.AUTO or dark != sm.get_dark():
+                sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)
+        finally:
+            self._applying = False
+        # A chosen theme outranks the desktop's ~/.config/gtk-4.0/gtk.css (KDE writes its colour scheme
+        # there, which otherwise recolours libadwaita's cards, popovers and title bar in every theme).
+        # The classic look keeps the app priority, so that file still applies as before.
+        # A chosen accent outranks it too, in the classic look as well.
+        prio = (Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+                if amx_themes.leaves_desktop_alone(amx_themes.THEMES[tid], accent, self.system_accent())
+                else Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+        if prio != getattr(self, "_css_prio", Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION):
+            disp = Gdk.Display.get_default()
+            Gtk.StyleContext.remove_provider_for_display(disp, self.css)
+            Gtk.StyleContext.add_provider_for_display(disp, self.css, prio)
+            self._css_prio = prio
+        if hasattr(self.css, "load_from_string"):     # GTK 4.12+
+            self.css.load_from_string(css)
+        else:
+            self.css.load_from_data(css.encode())
+        BLUE = amx_themes.hex_rgb(acc)                 # cairo-drawn deck keys and meters follow the accent
+        TROUGH = amx_themes.hex_rgb(amx_themes.tokens(amx_themes.THEMES[tid], acc)["trough"])
+
+        def redraw(w):
+            w.queue_draw()
+            c = w.get_first_child()
+            while c:
+                redraw(c)
+                c = c.get_next_sibling()
+        for top in Gtk.Window.list_toplevels():
+            redraw(top)
+        self._layout = amx_themes.THEMES[tid].get("layout")
+        self.apply_button_layout()
+
+    @staticmethod
+    def fonts():
+        return installed_fonts()
+
+    def refresh_fonts(self):
+        """Notice fonts installed while the mixer runs; restyle if anything changed."""
+        before = set(installed_fonts())
+        add_bundled_fonts(rescan=True)
+        if set(installed_fonts()) != before:
+            self.apply_theme()
+
+    def apply_button_layout(self, *_a):
+        """Put the title-bar buttons where the theme wants them (macOS: left; Windows: right), or
+        leave the desktop's own order. Compact pop-out windows keep only their close button."""
+        layout = getattr(self, "_layout", None)
+
+        def walk(w):
+            if isinstance(w, Adw.HeaderBar):
+                cur = w.get_decoration_layout() or ""
+                compact = cur.replace(":", "").replace(",", "") == "close" or getattr(w, "_amx_compact", False)
+                if compact:
+                    w._amx_compact = True
+                    w.set_decoration_layout("close:" if layout and layout.startswith("close") else ":close")
+                else:
+                    w.set_decoration_layout(layout)
+            c = w.get_first_child()
+            while c:
+                walk(c)
+                c = c.get_next_sibling()
+        for top in Gtk.Window.list_toplevels():
+            walk(top)
+        return False
+
     def do_activate(self):
         if not self.win:
             if not self._audio_ready():
@@ -5262,6 +5506,8 @@ class App(Adw.Application):
             cfg = load_config() or default_config(eng)
             eng.cfg = cfg
             self.eng = eng
+            if cfg.get("theme", amx_themes.DEFAULT_THEME) != amx_themes.DEFAULT_THEME or cfg.get("accent"):
+                self.apply_theme()
             eng.reconcile()
             save_config(cfg)
             self.control = ControlServer(self)

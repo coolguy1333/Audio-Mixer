@@ -1055,15 +1055,15 @@ def save_presets(d):
     os.replace(PRESETS + ".tmp", PRESETS)
 
 
-RACK_CSS = b"""
-.rack-unit { background: linear-gradient(180deg, #2e2e33, #232327); border-radius: 10px;
-  border: 1px solid #3a3a40; padding: 8px 12px 10px 8px; }
+RACK_CSS = """
+.rack-unit { background: linear-gradient(180deg, $rack_top, $rack_bottom); border-radius: $rack_radius;
+  border: 1px solid $rack_border; padding: 8px 12px 10px 8px; }
 .rack-unit.off { opacity: .55; }
 .rack-grip { opacity: .5; }
 .rack-grip:hover { opacity: 1; }
 .rack-title { font-weight: 700; letter-spacing: 1px; }
 .rack-cat { font-size: 9px; letter-spacing: 2px; opacity: .5; }
-.rack-drop { box-shadow: 0 -3px 0 #35aef5; }
+.rack-drop { box-shadow: 0 -3px 0 $accent; }
 """
 
 

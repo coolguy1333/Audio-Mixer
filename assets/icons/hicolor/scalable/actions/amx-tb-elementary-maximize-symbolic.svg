@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path fill="#bebebe" d="M9.57,7.57 L13.57,3.57 L12.43,2.43 L8.43,6.43 Z"/>
+  <path fill="#bebebe" d="M9,3 h4 v4 Z"/>
+  <path fill="#bebebe" d="M3.57,13.57 L7.57,9.57 L6.43,8.43 L2.43,12.43 Z"/>
+  <path fill="#bebebe" d="M3,9 v4 h4 Z"/>
+</svg>
