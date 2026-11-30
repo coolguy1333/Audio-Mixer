@@ -11,7 +11,7 @@ A soundboard for Windows 10 and 11, built from the Linux Audio Mixer's soundboar
 - **The same audio can't go on the board twice.**
 - **Drag and drop** audio files onto the window.
 - **Stream Deck and scripts:** every sound has a URL that plays, stops or toggles it.
-- **Phone companion** (opt-in): use the board from a phone on your network.
+- **Phone companion** (opt-in): use the board from a phone on your network. Pair a phone by scanning the QR code in **⚙ ▸ Phone companion**.
 - **Backup:** export and import all sounds as one `.zip`. It also imports the Linux mixer's soundboard exports.
 
 ## Install
@@ -54,7 +54,7 @@ Open a pad's ⋯ editor and click **Set hotkey**, then press the keys (for examp
 http://127.0.0.1:8788/api/play/1234?t=YOUR_KEY
 ```
 
-Swap `play` for `stop` or `toggle`; `/api/stopall?t=…` stops everything. Use the link with a Stream Deck web-request action (or the built-in "Website" action with "Access in background" ticked), AutoHotkey's `Download`, or `curl`. The key stops websites you visit from controlling the soundboard. If port 8788 is taken, the app says so and uses another port.
+Swap `play` for `stop` or `toggle`; `/api/stopall?t=…` stops everything. Use the link with a Stream Deck web-request action (or the built-in "Website" action with "Access in background" ticked), AutoHotkey's `Download`, or `curl`. The key stops websites you visit from controlling the soundboard. If port 8788 is taken, the app says so and uses another port. To use another port for good, set it in **⚙ ▸ Phone companion ▸ Port** and restart the app (Stream Deck links then use that port).
 
 ## Where things are kept
 
