@@ -124,7 +124,8 @@ class Library:
 
     DEFAULTS = {"volume": 100, "output": None, "monitor": None, "monitor_volume": 100, "mic": None,
                 "mic_volume": 100, "web_sounds": False, "web_source": 0, "freesound_key": "",
-                "lan": False, "port": 8788, "stop_key": None, "close_to_tray": True}
+                "lan": False, "port": 8788, "stop_key": None, "close_to_tray": True,
+                "look": "win11", "mica": False}
 
     def __init__(self):
         self.home, self.cache = data_dirs()
