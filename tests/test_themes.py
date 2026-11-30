@@ -194,6 +194,16 @@ class Themes(unittest.TestCase):
         self.assertEqual(len(cfg["custom_accents"]), th.MAX_RECENT)
         self.assertEqual(cfg["custom_accents"][0], "#000009")
 
+    def test_recent_custom_colours_bad_config(self):
+        # a hand-edited config must not break Settings
+        for bad in (5, "#ff8800", None, {"a": 1}, ["#ff8800", 3, None, "x", "#AABBCC"]):
+            cfg = {"custom_accents": bad}
+            got = th.recent_custom(cfg)
+            self.assertTrue(all(th.valid_hex(c) for c in got))
+            th.remember_custom(cfg, "#123456")
+            self.assertEqual(cfg["custom_accents"][0], "#123456")
+        self.assertEqual(th.recent_custom({"custom_accents": ["#ff8800", 3, "#AABBCC"]}), ["#ff8800", "#aabbcc"])
+
     def test_hex_round_trip(self):
         for c in ("#000000", "#ffffff", "#35aef5"):
             self.assertEqual(th.rgb_hex(th.hex_rgb(c)), c)
