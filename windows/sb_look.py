@@ -112,13 +112,13 @@ def style_window(form, look, light, mica):
         from System.Drawing import Color, ColorTranslator
     except Exception:
         return False
-    hwnd = form.Handle.ToInt64()
     b = build()
     dark = look == "classic" or not light
     mica = bool(mica) and look != "classic" and b >= 22000
 
     def apply():
         try:
+            hwnd = form.Handle.ToInt64()                    # on the UI thread, like every other form access
             _dwm_set(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE if b >= 18985 else 19, 1 if dark else 0)
             if b >= 22621:
                 _dwm_set(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW if mica else DWMSBT_NONE)

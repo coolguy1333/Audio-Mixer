@@ -158,6 +158,8 @@ class Library:
                 pass
             self.problem = f"Settings couldn't be read ({e}); started fresh. The old file is {keep}."
             cfg = {}
+        if cfg and "look" not in cfg:
+            cfg["look"] = "classic"      # set up before the Windows 11 look existed: keep the look it had
         for k, v in self.DEFAULTS.items():
             cfg.setdefault(k, v)
         cfg.setdefault("sounds", [])
