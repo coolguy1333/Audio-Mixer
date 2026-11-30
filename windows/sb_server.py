@@ -24,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 import amx_sounds as snd  # noqa: E402
+import amx_qr  # noqa: E402
 
 UI_DIR = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "ui")
 MAX_UPLOAD = 100 << 20
@@ -235,6 +236,11 @@ def make_handler(app):
             if method == "GET" and parts[0] == "peaks" and len(parts) == 2:
                 s = lib.sound(parts[1])
                 return self._send(200, lib.peaks(s) if s else [])
+            if method == "GET" and p == "qr":                  # pairing QR code for the phone companion
+                urls = app.state()["lan_urls"]
+                if not urls:
+                    return self._send(404, {"error": "phone companion is off"})
+                return self._send(200, amx_qr.to_svg(amx_qr.encode(urls[0]), scale=6), "image/svg+xml")
             if method == "GET" and p == "devices":
                 return self._send(200, sb_audio.devices())
             if method == "GET" and p == "export":
