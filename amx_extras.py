@@ -1686,6 +1686,27 @@ class SettingsPage(Gtk.Box):
         g.add(th)
 
         theme = amx_themes.THEMES[amx_themes.resolve(cur, Adw.StyleManager.get_default().get_dark())]
+        if amx_themes.FONTS.get(theme["family"]):
+            try:
+                gi.require_version("PangoCairo", "1.0")
+                from gi.repository import PangoCairo
+                installed = [f.get_name() for f in PangoCairo.FontMap.get_default().list_families()]
+            except (ImportError, ValueError):
+                installed = []
+            font = amx_themes.font_in_use(theme["family"], installed)
+            wanted = amx_themes.FONTS[theme["family"]][0]
+            sub = (f"Using {font}" if font == wanted else
+                   f"{wanted} isn't installed, so it uses {font}, the closest one you have" if font else
+                   f"{wanted} isn't installed, so it uses your system font")
+            fr = Adw.SwitchRow(title="Use the theme's font", subtitle=sub, subtitle_lines=2,
+                               active=cfg.get("theme_fonts", True))
+
+            def set_fonts(r, _p):
+                cfg["theme_fonts"] = r.get_active()
+                win.changed()
+                app.apply_theme()
+            fr.connect("notify::active", set_fonts)
+            g.add(fr)
         accent = cfg.get("accent")
         sys_acc = app.system_accent()
         choices = [("Theme default", None, theme["accent"])]
