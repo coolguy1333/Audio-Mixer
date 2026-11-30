@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import amx_effects as fxm  # noqa: E402
 import amx_extras as ext  # noqa: E402
 import amx_games  # noqa: E402
+import amx_system  # noqa: E402
 
 APP_ID = "io.github.lawsonf.AudioMixer"
 CONF = os.environ.get("AMX_CONFIG") or os.path.join(
@@ -173,14 +174,14 @@ def kwin_unload(name):
     except GLib.Error:
         pass
     try:
-        os.unlink(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", name + ".js"))
+        os.unlink(os.path.join(amx_system.runtime_dir(), name + ".js"))
     except OSError:
         pass
 
 
 def kwin_script(js, name, keep=False):
     """Run a KWin (KDE Plasma) script. `keep` leaves it loaded (e.g. to keep reacting to signals)."""
-    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", name + ".js")
+    path = os.path.join(amx_system.runtime_dir(), name + ".js")
     try:
         with open(path, "w") as f:
             f.write(js)
@@ -205,7 +206,7 @@ def kwin_script(js, name, keep=False):
 
 def kwin_cleanup_stale():
     """Unload KWin scripts left behind by an earlier run that didn't exit cleanly."""
-    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    run = amx_system.runtime_dir()
     try:
         names = [f[:-3] for f in os.listdir(run) if f.startswith(("amx-flags-", "amx-keepabove-",
                                                                    "amx-aspect-")) and f.endswith(".js")]
@@ -1626,7 +1627,7 @@ class ControlServer:
 
     def __init__(self, app):
         self.app = app
-        self.path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "audio-mixer.sock")
+        self.path = os.path.join(amx_system.runtime_dir(), "audio-mixer.sock")
         self.lsock = None
         self.clients = {}   # fileno -> {"sock", "buf", "sub"}
         self._last = None
@@ -5458,7 +5459,7 @@ def ctl_main(args):
     except (IndexError, ValueError):
         print(CTL_HELP.format(ctl=ext.ctl_hint()), end="")
         return 2
-    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "audio-mixer.sock")
+    path = os.path.join(amx_system.runtime_dir(), "audio-mixer.sock")
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(5)

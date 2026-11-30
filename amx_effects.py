@@ -26,6 +26,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, GLib, GObject, Gtk  # noqa: E402
 
+import amx_system  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FX_DIR = os.path.join(HERE, "fx")
 FX_SRC = os.path.join(FX_DIR, "amx_fx.c")
@@ -36,7 +38,7 @@ if not os.access(FX_DIR, os.W_OK):
     if not os.path.exists(FX_SO):
         FX_SO = os.path.join(GLib.get_user_cache_dir(), "audio-mixer", "amx_fx.so")
         os.makedirs(os.path.dirname(FX_SO), exist_ok=True)
-RUN_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "audio-mixer")
+RUN_DIR = os.path.join(amx_system.runtime_dir(), "audio-mixer")   # (not the shared /tmp: see amx_system)
 PRESETS = os.path.join(GLib.get_user_config_dir(), "audio-mixer", "rack-presets.json")
 
 

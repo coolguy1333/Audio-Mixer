@@ -14,16 +14,33 @@ import os
 import selectors
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 PLUGIN = "io.github.lawsonf.audiomixer"
 A_CHANNEL, A_MIX = f"{PLUGIN}.channel", f"{PLUGIN}.mix"
 A_SYSTEM, A_WINDOW = f"{PLUGIN}.system", f"{PLUGIN}.window"
 A_SOUND, A_FX, A_PROFILE = f"{PLUGIN}.sound", f"{PLUGIN}.fx", f"{PLUGIN}.profile"
-SOCK = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "audio-mixer.sock")
+def _run_dir():
+    """The mixer's runtime folder (same rule as amx_system.runtime_dir: this plugin can't import it)."""
+    if os.environ.get("XDG_RUNTIME_DIR"):
+        return os.environ["XDG_RUNTIME_DIR"]
+    for d in (os.path.join(tempfile.gettempdir(), f"audio-mixer-{os.getuid()}"),
+              os.path.join(os.path.expanduser("~"), ".cache", "audio-mixer", "run")):
+        try:
+            st = os.lstat(d)
+        except OSError:
+            continue
+        if stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not stat.S_IMODE(st.st_mode) & 0o077:
+            return d
+    return os.path.join(tempfile.gettempdir(), f"audio-mixer-{os.getuid()}")
+
+
+SOCK = os.path.join(_run_dir(), "audio-mixer.sock")
 BLUE, GREY, RED = (0.208, 0.682, 0.961), (0.55, 0.55, 0.55), (1.0, 0.42, 0.42)
 
 
