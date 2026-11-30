@@ -193,7 +193,7 @@ Don't edit `VERSION` or `CHANGELOG.md` by hand.
 
 The release PR shows no checks: a workflow opens it with `GITHUB_TOKEN`, and GitHub doesn't run workflows for that, so CI and the commit-message check skip it (it only changes `VERSION`, `CHANGELOG.md` and `.release-please-manifest.json`). The release commit is tested when it lands on `main`, and the **Release** workflow tests both downloads before attaching them.
 
-GitHub puts the PR's title in its merge commit's message, and release-please reads a `feat:`/`fix:` line there as one more change, so the changelog would list the PR twice. To avoid that, give merge commits a blank message (the web settings don't offer this; the API does): `gh api -X PATCH repos/coolguy1333/Audio-Mixer -f merge_commit_title=MERGE_MESSAGE -f merge_commit_message=BLANK`. Until then, when merging, change the merge commit's description so it doesn't start with a conventional-commit type.
+GitHub puts the PR's title in its merge commit's message, and release-please reads a `feat:`/`fix:` line there as one more change, so the changelog would list the PR twice. To avoid that, give merge commits a blank message (the web settings don't offer this; the API does): `gh api -X PATCH repos/coolguy1333/Audio-Mixer -f merge_commit_title=MERGE_MESSAGE -f merge_commit_message=BLANK`. The repository is set up this way.
 
 ## Development
 
