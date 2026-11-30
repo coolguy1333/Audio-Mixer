@@ -45,6 +45,9 @@ PRESETS = os.path.join(GLib.get_user_config_dir(), "audio-mixer", "rack-presets.
 # --------------------------------------------------------------------------- build
 def ensure_built():
     """Compile fx/amx_fx.so if it is missing or older than its source. Returns (ok, message)."""
+    if not GLib.find_program_in_path("pipewire"):
+        # each effect chain runs as its own `pipewire -c …` process: on PulseAudio alone there are no effects
+        return False, "effects need PipeWire (everything else works with PulseAudio)"
     try:
         if os.path.exists(FX_SO) and (os.path.getmtime(FX_SO) >= os.path.getmtime(FX_SRC)
                                       or not os.access(os.path.dirname(FX_SO), os.W_OK)):
