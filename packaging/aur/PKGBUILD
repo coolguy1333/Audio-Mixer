@@ -6,7 +6,7 @@ pkgrel=1
 pkgdesc="Wave Link style software audio mixer for PipeWire with a virtual Stream Deck, effects and soundboard"
 arch=('x86_64' 'aarch64')
 url="https://github.com/coolguy1333/Audio-Mixer"
-license=('PolyForm-Noncommercial-1.0.0')
+license=('PolyForm-Noncommercial-1.0.0' 'OFL-1.1' 'LicenseRef-UFL-1.0')   # the last two: bundled fonts
 depends=(
   'python'
   'python-gobject'
@@ -55,6 +55,8 @@ package() {
   install -Dm644 -t "$dest/web" web/companion.html
   install -Dm644 -t "$dest/assets/icons/hicolor/scalable/actions" \
     assets/icons/hicolor/scalable/actions/*.svg
+  install -Dm644 -t "$dest/assets/fonts" assets/fonts/*.ttf assets/fonts/README.md
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/fonts" assets/fonts/licenses/*
   cp -r --no-preserve=ownership opendeck "$dest/"
   rm -rf "$dest"/opendeck/*/__pycache__
 

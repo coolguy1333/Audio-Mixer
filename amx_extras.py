@@ -28,6 +28,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 import amx_sounds as snd  # noqa: E402
 import amx_system  # noqa: E402
 import amx_qr  # noqa: E402
+import amx_themes  # noqa: E402
 
 CONF_DIR = os.path.join(GLib.get_user_config_dir(), "audio-mixer")
 SOUNDS_DIR = os.path.join(CONF_DIR, "sounds")
@@ -1663,9 +1664,235 @@ class SettingsPage(Gtk.Box):
         self.body.append(g)
         return g
 
+    def font_popup(self, family, always=False):
+        """Offer to download a theme's real font when it's missing and can't be bundled.
+        Shown once per theme family unless the user asks (the "Get the font" button)."""
+        win, cfg, app = self.win, self.win.cfg, self.win.app
+        if not cfg.get("theme_fonts", True) and not always:
+            return
+        get = amx_themes.font_to_download(family, app.fonts())
+        skipped = cfg.setdefault("font_prompt_skip", [])
+        if not get or (family in skipped and not always):
+            return
+        font, url, note = get
+        name, desk = amx_themes.FAMILIES[family]
+        used = amx_themes.font_in_use(family, app.fonts())
+        dlg = Adw.AlertDialog(
+            heading=f"Get {font}?",
+            body=(f"The {name} theme looks best in {font}, {desk}'s own font. It isn't installed, so the "
+                  f"mixer uses {used or 'your system font'} instead.\n\n{note} (Copying the font files into "
+                  "~/.local/share/fonts works too.)\n\nThen come back to Settings and the mixer picks it up."))
+        dlg.add_response("skip", "Don't Ask Again")
+        dlg.add_response("later", "Not Now")
+        dlg.add_response("get", "Download…")
+        dlg.set_response_appearance("get", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("get")
+        dlg.set_close_response("later")
+
+        def done(_d, resp):
+            if resp == "get":
+                try:
+                    Gio.AppInfo.launch_default_for_uri(url, None)
+                except GLib.Error as e:
+                    win.toast(f"Couldn't open the browser: {e.message}")
+            if resp in ("get", "skip") and family not in skipped:
+                skipped.append(family)             # asked once is enough; the button stays in Settings
+                win.changed()
+        dlg.connect("response", done)
+        dlg.present(win)
+
+    def appearance(self, win, cfg, app):
+        g = self.group("Appearance", "Themes modelled on desktop environments, so the mixer fits in beside "
+                                     "your other apps. The deck keeps its dark hardware look in every theme.")
+        fam = amx_themes.desktop_family()
+        ids = [amx_themes.AUTO] + list(amx_themes.THEMES)
+        labels = [f"Match my desktop ({amx_themes.FAMILIES[fam][0]})"] + \
+            [amx_themes.theme_label(t) for t in amx_themes.THEMES]
+        cur = cfg.get("theme", amx_themes.DEFAULT_THEME)
+        th = Adw.ComboRow(title="Theme", model=Gtk.StringList.new(labels),
+                          selected=ids.index(cur) if cur in ids else ids.index(amx_themes.DEFAULT_THEME))
+        if hasattr(th.props, "enable_search"):
+            th.set_enable_search(True)
+
+        def set_theme(r, _p):
+            cfg["theme"] = ids[r.get_selected()]
+            win.changed()
+            app.apply_theme()
+            GLib.idle_add(lambda: (self.rebuild(), False)[1])     # "Theme default" swatch changes colour
+            fam = amx_themes.THEMES[amx_themes.resolve(cfg["theme"],
+                                                       Adw.StyleManager.get_default().get_dark())]["family"]
+            GLib.timeout_add(250, lambda: (self.font_popup(fam), False)[1])
+        th.connect("notify::selected", set_theme)
+        g.add(th)
+
+        theme = amx_themes.THEMES[amx_themes.resolve(cur, Adw.StyleManager.get_default().get_dark())]
+        if amx_themes.FONTS.get(theme["family"]):
+            installed = app.fonts()
+            font = amx_themes.font_in_use(theme["family"], installed)
+            wanted = amx_themes.FONTS[theme["family"]][0]
+            sub = (f"Using {font}" if font == wanted else
+                   f"{wanted} isn't installed, so it uses {font}, the closest one you have" if font else
+                   f"{wanted} isn't installed, so it uses your system font")
+            fr = Adw.SwitchRow(title="Use the theme's font", subtitle=sub, subtitle_lines=2,
+                               active=cfg.get("theme_fonts", True))
+
+            def set_fonts(r, _p):
+                cfg["theme_fonts"] = r.get_active()
+                win.changed()
+                app.apply_theme()
+            fr.connect("notify::active", set_fonts)
+            get = amx_themes.font_to_download(theme["family"], installed)
+            if get:
+                gb = Gtk.Button(label="Get the font", valign=Gtk.Align.CENTER, css_classes=["flat"],
+                                tooltip_text=f"Download {get[0]}")
+                gb.connect("clicked", lambda _b, fam=theme["family"]: self.font_popup(fam, always=True))
+                fr.add_suffix(gb)
+            g.add(fr)
+        accent = cfg.get("accent")
+        sys_acc = app.system_accent()
+        choices = [("Theme default", None, theme["accent"])]
+        if sys_acc:
+            choices.append(("Desktop accent", amx_themes.SYSTEM, sys_acc))
+        choices += [(n, h, h) for n, h in amx_themes.ACCENTS]
+        recent = [c.lower() for c in cfg.get("custom_accents", []) if amx_themes.valid_hex(c)]
+        if amx_themes.valid_hex(accent) and accent.lower() not in {c[1] for c in choices} | set(recent):
+            recent.insert(0, accent.lower())
+        choices += [(f"Custom {h}", h, h) for h in recent]
+
+        row = Adw.ActionRow(title="Accent colour", subtitle="Sliders, highlights, switches and the deck's lit keys")
+        g.add(row)
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=18, min_children_per_line=6,
+                           column_spacing=2, row_spacing=2, margin_start=12, margin_end=12, margin_bottom=10)
+        first = None
+
+        def set_accent(value, rebuild=False):
+            if cfg.get("accent") == value:
+                return
+            if value is None:
+                cfg.pop("accent", None)
+            else:
+                cfg["accent"] = value
+                amx_themes.remember_custom(cfg, value)
+            win.changed()
+            app.apply_theme()
+            if rebuild:
+                GLib.idle_add(lambda: (self.rebuild(), False)[1])
+
+        def pick(btn, value):
+            if btn.get_active():
+                set_accent(value)
+
+        def disc(color=None, ring=False):
+            da = Gtk.DrawingArea(content_width=22, content_height=22)
+
+            def draw(_a, cr, w, h):
+                cx, cy, r = w / 2, h / 2, min(w, h) / 2 - 1
+                if color is None:              # the custom picker: a colour wheel
+                    n = 36
+                    for i in range(n):
+                        cr.move_to(cx, cy)
+                        cr.arc(cx, cy, r, 2 * math.pi * i / n, 2 * math.pi * (i + 1.05) / n)
+                        cr.close_path()
+                        hue = i / n * 6
+                        x = 1 - abs(hue % 2 - 1)
+                        cr.set_source_rgb(*[(1, x, 0), (x, 1, 0), (0, 1, x), (0, x, 1), (x, 0, 1),
+                                            (1, 0, x)][int(hue) % 6])
+                        cr.fill()
+                    cr.arc(cx, cy, r * 0.42, 0, 2 * math.pi)
+                    cr.set_source_rgb(1, 1, 1)
+                    cr.fill()
+                    return
+                cr.arc(cx, cy, r, 0, 2 * math.pi)
+                cr.set_source_rgb(*amx_themes.hex_rgb(color))
+                cr.fill()
+                if ring:                         # a small ring marks "follows something else"
+                    cr.arc(cx, cy, r - 5, 0, 2 * math.pi)
+                    cr.set_source_rgba(*amx_themes.hex_rgb(amx_themes.on_color(color)), 0.85)
+                    cr.set_line_width(2)
+                    cr.stroke()
+            da.set_draw_func(draw)
+            return da
+
+        def swatch(label, value, color, active):
+            nonlocal first
+            b = Gtk.ToggleButton(css_classes=["flat", "circular", "swatch"], tooltip_text=label, active=active,
+                                 child=disc(color, value in (None, amx_themes.SYSTEM)),
+                                 halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            if first:
+                b.set_group(first)
+            else:
+                first = b
+            b.connect("toggled", pick, value)
+            flow.append(b)
+
+        values = {c[1] for c in choices}
+        for label, value, color in choices:
+            swatch(label, value, color, accent == value or (value is None and accent not in values))
+
+        # Custom: the colour wheel opens a picker; the hex field takes a code typed or pasted.
+        cur_hex = amx_themes.accent_for(theme, accent, sys_acc)
+        wheel = Gtk.Button(css_classes=["flat", "circular", "swatch"], child=disc(),
+                           tooltip_text="Pick a custom colour…", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+
+        def open_picker(_b):
+            rgba = Gdk.RGBA()
+            rgba.parse(cur_hex)
+            if hasattr(Gtk, "ColorDialog"):          # GTK 4.10+
+                dlg = Gtk.ColorDialog(title="Accent colour", with_alpha=False)
+
+                def done(d, res):
+                    try:
+                        c = d.choose_rgba_finish(res)
+                    except GLib.Error:
+                        return                        # cancelled
+                    set_accent(amx_themes.rgb_hex((c.red, c.green, c.blue)), rebuild=True)
+                dlg.choose_rgba(self.get_root(), rgba, None, done)
+            else:
+                dlg = Gtk.ColorChooserDialog(title="Accent colour", transient_for=self.get_root(),
+                                             modal=True, use_alpha=False, rgba=rgba)
+
+                def resp(d, r):
+                    if r == Gtk.ResponseType.OK:
+                        c = d.get_rgba()
+                        set_accent(amx_themes.rgb_hex((c.red, c.green, c.blue)), rebuild=True)
+                    d.destroy()
+                dlg.connect("response", resp)
+                dlg.present()
+        wheel.connect("clicked", open_picker)
+        flow.append(wheel)
+        lb = Adw.PreferencesRow(activatable=False, selectable=False)
+        lb.set_child(flow)
+        g.add(lb)
+
+        hexrow = Adw.EntryRow(title="Custom colour code (e.g. #ff8800)", show_apply_button=True)
+        if amx_themes.valid_hex(accent):
+            hexrow.set_text(accent.lower())
+
+        def apply_hex(e):
+            hx = amx_themes.parse_hex(e.get_text())
+            if hx:
+                set_accent(hx, rebuild=True)
+            else:
+                win.toast("That isn't a colour code: use #rrggbb, like #ff8800")
+        hexrow.connect("apply", apply_hex)
+        g.add(hexrow)
+        if recent:
+            clr = Gtk.Button(icon_name="edit-clear-all-symbolic", css_classes=["flat"], valign=Gtk.Align.CENTER,
+                             tooltip_text="Forget custom colours")
+
+            def forget(_b):
+                cfg.pop("custom_accents", None)
+                win.changed()
+                self.rebuild()
+            clr.connect("clicked", forget)
+            row.add_suffix(clr)
+
     def rebuild(self):
         _clear(self.body)
         win, cfg, app = self.win, self.win.cfg, self.win.app
+
+        app.refresh_fonts()               # picks up a font installed since (e.g. from the font popup)
+        self.appearance(win, cfg, app)
 
         # ---- startup
         g = self.group("Startup")
