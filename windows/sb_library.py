@@ -160,8 +160,9 @@ class Library:
         for k, v in self.DEFAULTS.items():
             cfg.setdefault(k, v)
         cfg.setdefault("sounds", [])
-        new_token = "token" not in cfg
-        cfg.setdefault("token", secrets.token_urlsafe(16))
+        new_token = not isinstance(cfg.get("token"), str) or len(cfg.get("token") or "") < 16
+        if not isinstance(cfg.get("token"), str) or len(cfg["token"]) < 16:
+            cfg["token"] = secrets.token_urlsafe(16)     # (a null or broken key would let anyone in)
         for s in cfg["sounds"]:
             s.setdefault("start", 0.0)
             s.setdefault("end", None)

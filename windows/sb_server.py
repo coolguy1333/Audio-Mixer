@@ -5,6 +5,7 @@ Deck buttons). Websites you visit can't read the token, and a custom header can'
 CORS preflight, which this server never allows. The Host header is checked against DNS rebinding. The server
 listens on 127.0.0.1 only, unless "phone companion" (LAN) is switched on.
 """
+import hmac
 import http.server
 import ipaddress
 import json
@@ -162,8 +163,17 @@ def make_handler(app):
             return self.client_address[0] in ("127.0.0.1", "::1")
 
         def _authed(self, q):
-            tok = lib.cfg["token"]
-            return self.headers.get("X-Token") == tok or q.get("t", [None])[0] == tok
+            """The request carries the app's key, in the X-Token header or as ?t=. Compared in constant time
+            (hmac.compare_digest), like the Linux companion, so the key can't be guessed from response
+            timing. A missing or malformed key is simply not authorised."""
+            tok = lib.cfg.get("token")
+            if not isinstance(tok, str) or not tok:
+                return False
+            want = tok.encode("utf-8")
+            for given in (self.headers.get("X-Token"), (q.get("t") or [None])[0]):
+                if isinstance(given, str) and hmac.compare_digest(given.encode("utf-8", "replace"), want):
+                    return True
+            return False
 
         def _body(self, limit=1 << 20):
             n = int(self.headers.get("Content-Length") or 0)

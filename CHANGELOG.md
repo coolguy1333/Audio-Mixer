@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/coolguy1333/Audio-Mixer/compare/v1.4.0...v1.4.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **windows:** compare the API key in constant time; refuse a missing key ([533b106](https://github.com/coolguy1333/Audio-Mixer/commit/533b1068897ea261a10c53cdf1a46e61a6f77769))
+
 ## [1.4.0](https://github.com/coolguy1333/Audio-Mixer/compare/v1.3.0...v1.4.0) (2026-11-30)
 
 
