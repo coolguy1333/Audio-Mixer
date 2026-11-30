@@ -93,6 +93,17 @@ class Library(Base):
         self.assertEqual(len(again.sounds), 1)
         self.assertEqual(again.cfg["token"], self.lib.cfg["token"])
 
+    def test_null_or_short_key_is_replaced(self):
+        for bad in (None, "", "short", 12345):
+            self.lib.cfg["token"] = bad
+            self.lib.save()
+            again = self.L.Library()
+            self.assertIsInstance(again.cfg["token"], str)
+            self.assertGreaterEqual(len(again.cfg["token"]), 16)
+            self.assertEqual(self.L.Library().cfg["token"], again.cfg["token"])     # and saved, so it stays
+        good = again.cfg["token"]
+        self.assertEqual(self.L.Library().cfg["token"], good)          # an existing key is kept: pairings stay
+
     def test_key_is_saved_on_first_run(self):
         again = self.L.Library()                      # nothing was changed in between
         self.assertEqual(again.cfg["token"], self.lib.cfg["token"])
@@ -377,6 +388,31 @@ class Server(Base):
                   "Content-Type: application/json\r\nContent-Length: -5\r\n\r\n".encode())
         self.assertIn(b" 400 ", s.recv(200))
         s.close()
+
+    def test_key_check_is_constant_time_and_never_raises(self):
+        import hmac
+        import socket
+        with unittest.mock.patch("sb_server.hmac.compare_digest", wraps=hmac.compare_digest) as cd:
+            self.assertEqual(self.code("/api/state"), 200)                          # X-Token header
+            self.assertTrue(cd.called)
+            cd.reset_mock()
+            self.assertEqual(self.code(f"/api/state?t={self.tok}", token=False), 200)   # ?t=
+            self.assertTrue(cd.called)
+        self.assertEqual(self.code("/api/state", token=False), 401)                 # no key at all
+        self.assertEqual(self.code("/api/state?t=", token=False), 401)              # empty ?t=
+        self.assertEqual(self.code("/api/state", token=False, headers={"X-Token": ""}), 401)
+        self.assertEqual(self.code("/api/state", token=False, headers={"X-Token": self.tok[:-1]}), 401)
+        self.assertEqual(self.code("/api/state?t=%C3%A9%00x", token=False), 401)    # odd bytes: 401, not 500
+        port = int(self.base.rsplit(":", 1)[1])
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)            # a non-ASCII header value
+        s.sendall(b"GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Token: \xe9\xff\r\n\r\n")
+        self.assertIn(b" 401 ", s.recv(200))
+        s.close()
+
+    def test_missing_key_in_config_lets_nobody_in(self):
+        self.lib.cfg["token"] = None                     # a hand-edited or damaged config.json
+        self.assertEqual(self.code("/api/state", token=False), 401)
+        self.assertEqual(self.code("/api/state", token=False, headers={"X-Token": "None"}), 401)
 
     def test_pairing_qr_code(self):
         self.assertEqual(self.code("/api/qr"), 404)                  # phone companion off
