@@ -174,7 +174,7 @@ def make_handler(app):
         def _authed(self, q):
             """The request carries the app's key, in the X-Token header or as ?t=. Compared in constant time
             (hmac.compare_digest), like the Linux companion, so the key can't be guessed from response
-            timing. A missing or malformed key is simply not authorised."""
+            timing. A missing or malformed key is simply not authorized."""
             tok = lib.cfg.get("token")
             if not isinstance(tok, str) or not tok:
                 return False

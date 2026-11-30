@@ -113,7 +113,7 @@ function inserts(id){const f=S.fx[id];if(!f)return '<div class="ins"></div>';
 
 const panTxt=v=>v==0?'C':(v<0?'L'+(-v):'R'+v);
 function panPot(c){const v=c.pan||0,a=50+Math.min(0,v)/2,w=Math.abs(v)/2;
-  return `<div class="pan" data-pan='${J({cmd:'channel',id:c.id})}' data-v="${v}" title="Pan · double-tap to centre">
+  return `<div class="pan" data-pan='${J({cmd:'channel',id:c.id})}' data-v="${v}" title="Pan · double-tap to center">
   <div class="mid"></div><div class="bar" style="left:${a}%;width:${w}%"></div>
   <span class="lr" style="left:3px">L</span><span class="lr" style="right:3px">R</span>
   <div class="val">${panTxt(v)}</div></div>`}
@@ -215,7 +215,7 @@ document.addEventListener('pointerdown',e=>{
     setTimeout(()=>{drag=0;render()},250)};
   fd.addEventListener('pointermove',move);fd.addEventListener('pointerup',up);fd.addEventListener('pointercancel',up)});
 
-// pan pots: drag sideways (relative), double-tap = centre
+// pan pots: drag sideways (relative), double-tap = center
 let panPend=null,panTimer=null,panTap=0;
 function panFlush(){if(!panPend)return;const[el,v]=panPend;panPend=null;send(Object.assign(JSON.parse(el.dataset.pan),{pan:v}))}
 function panQueue(el,v){panPend=[el,v];if(panTimer)return;panFlush();

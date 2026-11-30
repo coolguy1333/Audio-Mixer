@@ -28,7 +28,7 @@ class Themes(unittest.TestCase):
                 self.assertNotIn("$", css, tid)
                 self.assertTrue(th.valid_hex(acc))
 
-    def test_classic_keeps_the_original_colours(self):
+    def test_classic_keeps_the_original_colors(self):
         css, _t, acc = th.render(TEMPLATE)
         self.assertEqual(acc, "#35aef5")
         for frag in (".sidebar-pane { background: #1a1a1a; }", ".tile { background: #3a3a3a;",
@@ -124,8 +124,8 @@ class Themes(unittest.TestCase):
         green = th.tokens(m, "#3a944a")
         r, g, b = th.hex_rgb(green["cell"])
         self.assertGreater(g, r)                                              # tinted green now, not purple
-        grey = th.tokens(m, "#808080")["cell"]
-        self.assertEqual(len({grey[1:3], grey[3:5], grey[5:7]}), 1)          # grey accent: neutral grey
+        gray = th.tokens(m, "#808080")["cell"]
+        self.assertEqual(len({gray[1:3], gray[3:5], gray[5:7]}), 1)          # gray accent: neutral gray
         self.assertEqual(th.tokens(th.THEMES["breeze-dark"], "#3a944a")["cell"], th.THEMES["breeze-dark"]["cell"])
 
     def test_title_bar_buttons(self):
@@ -184,7 +184,7 @@ class Themes(unittest.TestCase):
         for bad in ("", None, "#ff880", "orange", "#ff8800;}", "#gg0000"):
             self.assertIsNone(th.parse_hex(bad))
 
-    def test_recent_custom_colours(self):
+    def test_recent_custom_colors(self):
         cfg = {}
         for c in ("#111111", "#222222", "#111111", "#35aef5", "bad"):
             th.remember_custom(cfg, c)
