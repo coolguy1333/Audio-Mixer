@@ -1664,6 +1664,43 @@ class SettingsPage(Gtk.Box):
         self.body.append(g)
         return g
 
+    def font_popup(self, family, always=False):
+        """Offer to download a theme's real font when it's missing and can't be bundled.
+        Shown once per theme family unless the user asks (the "Get the font" button)."""
+        win, cfg, app = self.win, self.win.cfg, self.win.app
+        if not cfg.get("theme_fonts", True) and not always:
+            return
+        get = amx_themes.font_to_download(family, app.fonts())
+        skipped = cfg.setdefault("font_prompt_skip", [])
+        if not get or (family in skipped and not always):
+            return
+        font, url, note = get
+        name, desk = amx_themes.FAMILIES[family]
+        used = amx_themes.font_in_use(family, app.fonts())
+        dlg = Adw.AlertDialog(
+            heading=f"Get {font}?",
+            body=(f"The {name} theme looks best in {font}, {desk}'s own font. It isn't installed, so the "
+                  f"mixer uses {used or 'your system font'} instead.\n\n{note} (Copying the font files into "
+                  "~/.local/share/fonts works too.)\n\nThen come back to Settings and the mixer picks it up."))
+        dlg.add_response("skip", "Don't Ask Again")
+        dlg.add_response("later", "Not Now")
+        dlg.add_response("get", "Download…")
+        dlg.set_response_appearance("get", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("get")
+        dlg.set_close_response("later")
+
+        def done(_d, resp):
+            if resp == "get":
+                try:
+                    Gio.AppInfo.launch_default_for_uri(url, None)
+                except GLib.Error as e:
+                    win.toast(f"Couldn't open the browser: {e.message}")
+            if resp in ("get", "skip") and family not in skipped:
+                skipped.append(family)             # asked once is enough; the button stays in Settings
+                win.changed()
+        dlg.connect("response", done)
+        dlg.present(win)
+
     def appearance(self, win, cfg, app):
         g = self.group("Appearance", "Themes modelled on desktop environments, so the mixer fits in beside "
                                      "your other apps. The deck keeps its dark hardware look in every theme.")
@@ -1682,17 +1719,15 @@ class SettingsPage(Gtk.Box):
             win.changed()
             app.apply_theme()
             GLib.idle_add(lambda: (self.rebuild(), False)[1])     # "Theme default" swatch changes colour
+            fam = amx_themes.THEMES[amx_themes.resolve(cfg["theme"],
+                                                       Adw.StyleManager.get_default().get_dark())]["family"]
+            GLib.timeout_add(250, lambda: (self.font_popup(fam), False)[1])
         th.connect("notify::selected", set_theme)
         g.add(th)
 
         theme = amx_themes.THEMES[amx_themes.resolve(cur, Adw.StyleManager.get_default().get_dark())]
         if amx_themes.FONTS.get(theme["family"]):
-            try:
-                gi.require_version("PangoCairo", "1.0")
-                from gi.repository import PangoCairo
-                installed = [f.get_name() for f in PangoCairo.FontMap.get_default().list_families()]
-            except (ImportError, ValueError):
-                installed = []
+            installed = app.fonts()
             font = amx_themes.font_in_use(theme["family"], installed)
             wanted = amx_themes.FONTS[theme["family"]][0]
             sub = (f"Using {font}" if font == wanted else
@@ -1706,6 +1741,12 @@ class SettingsPage(Gtk.Box):
                 win.changed()
                 app.apply_theme()
             fr.connect("notify::active", set_fonts)
+            get = amx_themes.font_to_download(theme["family"], installed)
+            if get:
+                gb = Gtk.Button(label="Get the font", valign=Gtk.Align.CENTER, css_classes=["flat"],
+                                tooltip_text=f"Download {get[0]}")
+                gb.connect("clicked", lambda _b, fam=theme["family"]: self.font_popup(fam, always=True))
+                fr.add_suffix(gb)
             g.add(fr)
         accent = cfg.get("accent")
         sys_acc = app.system_accent()
@@ -1850,6 +1891,7 @@ class SettingsPage(Gtk.Box):
         _clear(self.body)
         win, cfg, app = self.win, self.win.cfg, self.win.app
 
+        app.refresh_fonts()               # picks up a font installed since (e.g. from the font popup)
         self.appearance(win, cfg, app)
 
         # ---- startup

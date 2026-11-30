@@ -200,10 +200,46 @@ FONTS = {
     "greybird": ["Noto Sans", "DejaVu Sans"],
     "elementary": ["Inter", "Open Sans"],
     "cosmic": ["Open Sans", "Fira Sans"],
-    "windows": ["Segoe UI Variable Text", "Segoe UI", "Selawik", "Open Sans"],
+    "windows": ["Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Selawik", "Open Sans"],
     "macos": ["SF Pro Text", "SF Pro", ".AppleSystemUIFont", "Helvetica Neue", "Inter"],
-    "material": ["Google Sans Text", "Google Sans", "Roboto Flex", "Roboto"],
+    "material": ["Google Sans", "Google Sans Text", "Google Sans Flex", "Roboto Flex", "Roboto"],
 }
+
+
+# Fonts the mixer ships (assets/fonts) for when a desktop's font isn't installed.
+BUNDLED_FONTS = {
+    "Inter": ["Inter-Latin.ttf"], "Cantarell": ["Cantarell-Regular-Latin.ttf", "Cantarell-Bold-Latin.ttf"],
+    "Noto Sans": ["NotoSans-Latin.ttf"], "Open Sans": ["OpenSans-Latin.ttf"], "Google Sans": ["GoogleSans-Latin.ttf"],
+    "Ubuntu Sans": ["UbuntuSans[wdth,wght].ttf"], "Selawik": ["selawk.ttf", "selawksb.ttf", "selawkb.ttf"],
+}
+
+# The real font for themes whose font can't be bundled: (font, where to get it, licence note).
+FONT_DOWNLOADS = {
+    "windows": ("Segoe UI Variable", "https://learn.microsoft.com/windows/apps/design/downloads/#fonts",
+                "It's a free download from Microsoft; its licence is meant for designing Windows apps. "
+                "It comes as a .zip: unzip it, then open the .ttf files and choose Install."),
+    "macos": ("SF Pro", "https://developer.apple.com/fonts/",
+              "It's a free download from Apple; its licence is meant for designing apps for Apple platforms. "
+              "It comes as a Mac installer (.dmg): on Linux, extract the .otf files from it (7-Zip can), "
+              "then open them and choose Install."),
+    "adwaita": ("Adwaita Sans", "https://gitlab.gnome.org/GNOME/adwaita-fonts",
+                "It's free (SIL Open Font License). Many distros package it as adwaita-fonts; "
+                "otherwise open the downloaded .ttf files and choose Install."),
+    "mint": ("Ubuntu", "https://design.ubuntu.com/font",
+             "It's free (Ubuntu Font Licence). Many distros package it as fonts-ubuntu; "
+             "otherwise unzip the download, open the .ttf files and choose Install."),
+}
+
+
+def font_to_download(family, installed):
+    """(font, url, note) when the theme's real font is missing and a stand-in (or the system font)
+    is being used instead; None when the real font is there or the theme has nothing to offer."""
+    if family not in FONT_DOWNLOADS:
+        return None
+    used = font_in_use(family, installed)
+    if used and used not in BUNDLED_FONTS:
+        return None
+    return FONT_DOWNLOADS[family]
 
 
 def font_css(family):

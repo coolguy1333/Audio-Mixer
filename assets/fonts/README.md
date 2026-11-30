@@ -9,7 +9,7 @@ by the mixer (never installed system-wide), and a font you already have installe
 | `Cantarell-*-Latin.ttf` | Cantarell | Adwaita | SIL OFL 1.1 | google/fonts `ofl/cantarell` |
 | `NotoSans-Latin.ttf` | Noto Sans | Breeze, Greybird, Mint-Y | SIL OFL 1.1 | google/fonts `ofl/notosans` |
 | `OpenSans-Latin.ttf` | Open Sans | COSMIC, Windows 11 | SIL OFL 1.1 | google/fonts `ofl/opensans` |
-| `Roboto-Latin.ttf` | Roboto | Material You | SIL OFL 1.1 | google/fonts `ofl/roboto` |
+| `GoogleSans-Latin.ttf` | Google Sans | Material You | SIL OFL 1.1 | google/fonts `ofl/googlesans` |
 | `UbuntuSans[wdth,wght].ttf` | Ubuntu Sans | Yaru, Mint-Y | Ubuntu Font Licence 1.0 | google/fonts `ufl/ubuntusans` |
 | `selawk*.ttf` | Selawik | Windows 11 | SIL OFL 1.1, Reserved Font Name "Selawik" | microsoft/Selawik release 1.01 |
 

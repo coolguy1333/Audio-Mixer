@@ -153,42 +153,62 @@ def add_app_icons():
 
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "fonts")
-BUNDLED_FONTS = {          # family -> files in assets/fonts (see its README for sources and licences)
-    "Inter": ["Inter-Latin.ttf"], "Cantarell": ["Cantarell-Regular-Latin.ttf", "Cantarell-Bold-Latin.ttf"],
-    "Noto Sans": ["NotoSans-Latin.ttf"], "Open Sans": ["OpenSans-Latin.ttf"], "Roboto": ["Roboto-Latin.ttf"],
-    "Ubuntu Sans": ["UbuntuSans[wdth,wght].ttf"], "Selawik": ["selawk.ttf", "selawksb.ttf", "selawkb.ttf"],
-}
 _fonts_added = False
 
 
-def add_bundled_fonts():
-    """Let the themes use the fonts in assets/fonts, for this app only. A family that is already
-    installed is left alone, so the user's own copy always wins. Failing quietly is fine: the
-    themes then fall back to the system font."""
-    global _fonts_added
-    if _fonts_added or not os.path.isdir(FONT_DIR):
-        return
-    _fonts_added = True
+def _fontconfig():
+    import ctypes
+    import ctypes.util
+    lib = ctypes.CDLL(ctypes.util.find_library("fontconfig") or "libfontconfig.so.1")
+    lib.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    lib.FcConfigAppFontAddFile.restype = ctypes.c_int
+    lib.FcConfigUptoDate.argtypes = [ctypes.c_void_p]
+    lib.FcConfigUptoDate.restype = ctypes.c_int
+    lib.FcInitReinitialize.restype = ctypes.c_int
+    return lib
+
+
+def _font_map():
+    gi.require_version("PangoCairo", "1.0")
+    gi.require_version("PangoFc", "1.0")
+    from gi.repository import PangoCairo, PangoFc  # noqa: F401  (PangoFc: config_changed)
+    return PangoCairo.FontMap.get_default()
+
+
+def installed_fonts():
+    """Font family names Pango can use right now (bundled ones included once loaded)."""
     try:
-        import ctypes
-        import ctypes.util
-        gi.require_version("PangoCairo", "1.0")
-        gi.require_version("PangoFc", "1.0")
-        from gi.repository import PangoCairo, PangoFc  # noqa: F401  (PangoFc: config_changed)
-        fm = PangoCairo.FontMap.get_default()
+        return [f.get_name() for f in _font_map().list_families()]
+    except (ImportError, ValueError, AttributeError):
+        return []
+
+
+def add_bundled_fonts(rescan=False):
+    """Let the themes use the fonts in assets/fonts, for this app only. A family that is already
+    installed is left alone, so the user's own copy always wins. With `rescan`, first pick up fonts
+    installed since the mixer started (e.g. one the font popup sent the user to). Failing quietly
+    is fine: the themes then fall back to the system font."""
+    global _fonts_added
+    if (_fonts_added and not rescan) or not os.path.isdir(FONT_DIR):
+        return
+    try:
+        lib, fm = _fontconfig(), _font_map()
+        if rescan:
+            if lib.FcConfigUptoDate(None):
+                return
+            lib.FcInitReinitialize()          # a fresh config: the bundled fonts must be added again
+            fm.config_changed()
+        _fonts_added = True
         have = {f.get_name().lower() for f in fm.list_families()}
-        lib = ctypes.CDLL(ctypes.util.find_library("fontconfig") or "libfontconfig.so.1")
-        lib.FcConfigAppFontAddFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
-        lib.FcConfigAppFontAddFile.restype = ctypes.c_int
         added = 0
-        for family, files in BUNDLED_FONTS.items():
+        for family, files in amx_themes.BUNDLED_FONTS.items():
             if family.lower() in have:
                 continue
             for name in files:
                 path = os.path.join(FONT_DIR, name)
                 if os.path.isfile(path):
                     added += lib.FcConfigAppFontAddFile(None, os.fsencode(path))   # None: current config
-        if added:
+        if added or rescan:
             fm.config_changed()
     except (ImportError, ValueError, OSError, AttributeError) as e:
         print(f"Bundled fonts not loaded: {e}", file=sys.stderr)
@@ -5423,6 +5443,17 @@ class App(Adw.Application):
             redraw(top)
         self._layout = amx_themes.THEMES[tid].get("layout")
         self.apply_button_layout()
+
+    @staticmethod
+    def fonts():
+        return installed_fonts()
+
+    def refresh_fonts(self):
+        """Notice fonts installed while the mixer runs; restyle if anything changed."""
+        before = set(installed_fonts())
+        add_bundled_fonts(rescan=True)
+        if set(installed_fonts()) != before:
+            self.apply_theme()
 
     def apply_button_layout(self, *_a):
         """Put the title-bar buttons where the theme wants them (macOS: left; Windows: right), or
