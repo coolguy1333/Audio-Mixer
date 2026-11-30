@@ -514,6 +514,14 @@ def adw_css(theme, tok, css_vars):
     return out
 
 
+def leaves_desktop_alone(theme, accent, system_accent=None):
+    """True for the classic look with no accent chosen: libadwaita's widgets stay exactly as they
+    were (on libadwaita 1.6+ they keep following the desktop's accent by themselves), and the
+    stylesheet doesn't outrank the desktop's GTK colours. Any chosen accent must win, though."""
+    return (not theme.get("adw", True) and not valid_hex(accent)
+            and not (accent == SYSTEM and valid_hex(system_accent)))
+
+
 def render(template, theme_id=DEFAULT_THEME, accent=None, *, prefer_dark=True, system_accent=None,
            css_vars=False, env=None, platform=None, fonts=True):
     """-> (css text, resolved theme id, accent hex)."""
@@ -521,10 +529,7 @@ def render(template, theme_id=DEFAULT_THEME, accent=None, *, prefer_dark=True, s
     theme = THEMES[tid]
     acc = accent_for(theme, accent, system_accent)
     tok = tokens(theme, acc)
-    # The classic look with no accent chosen leaves libadwaita's widgets exactly as they were (on
-    # libadwaita 1.6+ they then keep following the desktop's accent by themselves).
-    untouched = not theme.get("adw", True) and not valid_hex(accent) and \
-        not (accent == SYSTEM and valid_hex(system_accent))
+    untouched = leaves_desktop_alone(theme, accent, system_accent)
     css = ("" if untouched else adw_css(theme, tok, css_vars)) + string.Template(template).safe_substitute(tok)
     if fonts:
         css += font_css(theme["family"])

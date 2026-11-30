@@ -170,6 +170,14 @@ class Themes(unittest.TestCase):
             for f in files:
                 self.assertTrue(os.path.isfile(os.path.join(fonts, f)), f)
 
+    def test_chosen_accent_outranks_the_desktop(self):
+        amx = th.THEMES["amx"]
+        self.assertTrue(th.leaves_desktop_alone(amx, None))                  # classic + theme default: as on main
+        self.assertFalse(th.leaves_desktop_alone(amx, "#3a944a"))            # a chosen accent must win
+        self.assertFalse(th.leaves_desktop_alone(amx, th.SYSTEM, "#1d3f8c"))
+        self.assertTrue(th.leaves_desktop_alone(amx, th.SYSTEM, None))       # no desktop accent known
+        self.assertFalse(th.leaves_desktop_alone(th.THEMES["breeze-dark"], None))
+
     def test_custom_colour_codes(self):
         self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
         self.assertEqual(th.parse_hex("f80"), "#ff8800")

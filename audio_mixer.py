@@ -5437,8 +5437,10 @@ class App(Adw.Application):
         # A chosen theme outranks the desktop's ~/.config/gtk-4.0/gtk.css (KDE writes its colour scheme
         # there, which otherwise recolours libadwaita's cards, popovers and title bar in every theme).
         # The classic look keeps the app priority, so that file still applies as before.
-        prio = (Gtk.STYLE_PROVIDER_PRIORITY_USER + 1 if amx_themes.THEMES[tid].get("adw", True)
-                else Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        # A chosen accent outranks it too, in the classic look as well.
+        prio = (Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+                if amx_themes.leaves_desktop_alone(amx_themes.THEMES[tid], accent, self.system_accent())
+                else Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
         if prio != getattr(self, "_css_prio", Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION):
             disp = Gdk.Display.get_default()
             Gtk.StyleContext.remove_provider_for_display(disp, self.css)
