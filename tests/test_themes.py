@@ -11,7 +11,7 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 
 
 def _template(path, name):
-    src = open(os.path.join(ROOT, path)).read()
+    src = open(os.path.join(ROOT, path), encoding="utf-8").read()     # Windows defaults to cp1252
     start = src.index(f'{name} = """') + len(f'{name} = """')
     return src[start:src.index('"""', start)]
 
