@@ -100,6 +100,19 @@ def _pdeathsig():
 
 
 # =========================================================================== soundboard
+class BackupTooLarge(ValueError):
+    pass
+
+
+def _num(v, default, lo, hi):
+    """A number from an imported file, kept in [lo, hi]; default when it isn't a finite number."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return default
+    return min(max(f, lo), hi) if math.isfinite(f) else default
+
+
 class Soundboard:
     """Pads that play audio clips into a mixer channel. State lives in cfg["soundboard"]."""
     AUDIO = ["Audio files", "*.wav", "*.mp3", "*.ogg", "*.oga", "*.opus", "*.flac", "*.m4a", "*.aac",
@@ -444,20 +457,35 @@ class Soundboard:
             b.pop("channel", None)
             z.writestr("soundboard.json", json.dumps(b, indent=2))
 
+    MAX_IMPORT_BYTES = 2 << 30      # a backup may unpack to at most 2 GB (a zip bomb stops there)
+
     def import_zip(self, path):
         os.makedirs(SOUNDS_DIR, exist_ok=True)
         self.skipped = []
         known = {self.digest(x) for x in self.board["sounds"]}
+        exts = {p[1:].lower() for p in self.AUDIO[1:]}          # "*.wav" -> ".wav"
+        budget = [self.MAX_IMPORT_BYTES]
+
+        def chunks(src):
+            """Read a member, counting what's actually unpacked (the zip's own size fields can lie)."""
+            for chunk in iter(lambda: src.read(1 << 20), b""):
+                budget[0] -= len(chunk)
+                if budget[0] < 0:
+                    raise BackupTooLarge("this backup unpacks to more than 2 GB, so it wasn't imported")
+                yield chunk
         with zipfile.ZipFile(path) as z:
+            if z.getinfo("soundboard.json").file_size > 1 << 20:
+                raise BackupTooLarge("this backup's soundboard.json is too large")
             b = json.loads(z.read("soundboard.json"))
             n = 0
             for s in b.get("sounds", []):
-                arc = s.get("file", "")
-                if not arc.startswith("sounds/") or ".." in arc or arc not in z.namelist():
+                arc = str(s.get("file", ""))
+                if not arc.startswith("sounds/") or ".." in arc or arc not in z.namelist() \
+                        or os.path.splitext(arc)[1].lower() not in exts:
                     continue
                 h = hashlib.sha1()
                 with z.open(arc) as src:
-                    for chunk in iter(lambda: src.read(1 << 20), b""):
+                    for chunk in chunks(src):
                         h.update(chunk)
                 dig = h.hexdigest()
                 if dig in known:                         # this audio is already on the board
@@ -470,12 +498,18 @@ class Soundboard:
                 while os.path.exists(dest):              # never overwrite a sound already on the board
                     dest = f"{stem}-{k}{ext}"
                     k += 1
-                with z.open(arc) as src, open(dest, "wb") as out:
-                    shutil.copyfileobj(src, out)
+                try:
+                    with z.open(arc) as src, open(dest, "wb") as out:
+                        for chunk in chunks(src):
+                            out.write(chunk)
+                except BaseException:
+                    os.unlink(dest)                      # no half-written sound left behind
+                    raise
                 used = {x["id"] for x in self.board["sounds"]}
                 sid = str(s.get("id")) if str(s.get("id")) not in used else self.new_id()
                 e = {"id": sid, "name": str(s.get("name", "Sound"))[:40], "file": dest,
-                     "start": float(s.get("start") or 0), "end": s.get("end"), "vol": int(s.get("vol", 100)),
+                     "start": _num(s.get("start"), 0.0, 0.0, 86400.0), "end": None if s.get("end") is None
+                     else _num(s.get("end"), None, 0.0, 86400.0), "vol": int(_num(s.get("vol"), 100, 0, 200)),
                      "sha1": dig}
                 if isinstance(s.get("src"), str):
                     e["src"] = s["src"]
@@ -1772,6 +1806,9 @@ class SettingsPage(Gtk.Box):
         def done(path):
             try:
                 n = self.win.app.board.import_zip(path)
+            except BackupTooLarge as e:
+                self.win.toast(str(e))
+                return
             except (OSError, ValueError, KeyError, zipfile.BadZipFile):
                 self.win.toast("That file isn't a soundboard export")
                 return
