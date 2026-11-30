@@ -72,6 +72,10 @@ Changes appear both ways within a frame or two. The page is `web/companion.html`
 
 A profile is a whole mixer setup: channels, levels, mutes, routing and effects. Save, rename, switch, delete, import and export them in **Settings ▸ Profiles**. Switching keeps the edits you made to the profile you leave.
 
+### Themes and accent colour
+
+**Settings ▸ Appearance** picks the window's look. Besides the mixer's own classic dark look there are dark and light themes modelled on desktop environments: Adwaita (GNOME), Breeze (KDE Plasma), Yaru (Ubuntu), Mint-Y (Cinnamon), Greybird (Xfce), elementary (Pantheon), COSMIC (Pop!_OS), Windows 11 and macOS. **Match my desktop** picks the theme for the desktop you're running and follows its dark/light setting. The **accent colour** (sliders, highlights, switches, buttons and the deck's lit keys) can follow the theme, follow your desktop's accent (libadwaita 1.6+), be one of the presets, or any colour you pick. The deck keeps its dark hardware look in every theme.
+
 ### More
 
 - **Pan**: place any channel left or right (Channel settings ▸ Pan, double-click the value to centre). It applies in every mix. The near side stays at full level, so a centred channel is untouched.

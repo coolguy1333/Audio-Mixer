@@ -37,6 +37,7 @@ import amx_effects as fxm  # noqa: E402
 import amx_extras as ext  # noqa: E402
 import amx_games  # noqa: E402
 import amx_system  # noqa: E402
+import amx_themes  # noqa: E402
 
 APP_ID = "io.github.lawsonf.AudioMixer"
 CONF = os.environ.get("AMX_CONFIG") or os.path.join(
@@ -1299,45 +1300,45 @@ def save_config(cfg):
 
 
 # --------------------------------------------------------------------------- widgets
-CSS = b"""
-.sidebar-pane { background: #1a1a1a; }
+CSS = """
+.sidebar-pane { background: $sidebar; }
 .side-head { font-size: 15px; font-weight: 600; padding: 6px 4px; }
 .navbtn { padding: 9px 12px; border-radius: 6px; background: transparent; }
-.navbtn:hover { background: rgba(255,255,255,0.05); }
-.navbtn:checked { background: rgba(255,255,255,0.09); box-shadow: inset 3px 0 0 #35aef5; }
+.navbtn:hover { background: $hover; }
+.navbtn:checked { background: $checked; box-shadow: inset 3px 0 0 $accent; }
 .devbtn { padding: 8px 12px; border-radius: 6px; background: transparent; }
-.devbtn:hover { background: rgba(255,255,255,0.05); }
-.cell, .mixhead { background: #2b2b2b; border-radius: 6px; padding: 10px 12px; }
-.mixhead:hover { background: #313131; }
-.cell-empty { background: #262626; border-radius: 6px; min-height: 40px; }
-.cell-empty:hover { background: #303030; }
-.tile { background: #3a3a3a; border-radius: 8px; min-width: 56px; min-height: 56px; }
-.tile:hover { background: #454545; }
-.bigtile { background: #3a3a3a; border-radius: 28px; min-width: 220px; min-height: 220px; }
+.devbtn:hover { background: $hover; }
+.cell, .mixhead { background: $cell; border-radius: 6px; padding: 10px 12px; }
+.mixhead:hover { background: $cell_hover; }
+.cell-empty { background: $cell_empty; border-radius: 6px; min-height: 40px; }
+.cell-empty:hover { background: $cell_empty_hover; }
+.tile { background: $tile; border-radius: 8px; min-width: 56px; min-height: 56px; }
+.tile:hover { background: $tile_hover; }
+.bigtile { background: $tile; border-radius: 28px; min-width: 220px; min-height: 220px; }
 .dlg-name { font-size: 20px; font-weight: 600; min-height: 44px; }
 .chname, .mixname { font-size: 15px; font-weight: 600; }
 .sub { opacity: .6; font-size: 0.9em; }
 .page-title { font-size: 34px; font-weight: 600; }
 .mutebtn { background: transparent; border-radius: 6px; min-width: 30px; min-height: 30px; padding: 0; }
-.mutebtn:checked { background: transparent; color: #ff6b6b; }
+.mutebtn:checked { background: transparent; color: $danger; }
 scale.mscale trough { background: transparent; min-height: 22px; border: none; box-shadow: none; }
 scale.mscale trough highlight, scale.mscale trough fill { background: transparent; border: none; }
-scale.mscale slider { min-width: 16px; min-height: 16px; border-radius: 50%; background: #35aef5;
-  border: none; box-shadow: 0 0 0 3px rgba(53,174,245,0.28); margin: 0; }
-scale.plain trough highlight, scale.plain trough fill { background: #35aef5; }
-scale.plain slider { background: #35aef5; min-width: 18px; min-height: 18px; }
-.deck-device { background: linear-gradient(180deg, #232326, #141416); border-radius: 30px;
+scale.mscale slider { min-width: 16px; min-height: 16px; border-radius: 50%; background: $accent;
+  border: none; box-shadow: 0 0 0 3px $accent_soft; margin: 0; }
+scale.plain trough highlight, scale.plain trough fill { background: $accent; }
+scale.plain slider { background: $accent; min-width: 18px; min-height: 18px; }
+.deck-device { background: linear-gradient(180deg, $deck_top, $deck_bottom); border-radius: 30px;
   padding: 26px 26px 14px 26px; box-shadow: 0 14px 34px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.07);
-  border: 1px solid #2c2c30; }
-.deck-brand { font-size: 9px; letter-spacing: 4px; color: #55565c; font-weight: 700; }
+  border: 1px solid $deck_border; }
+.deck-brand { font-size: 9px; letter-spacing: 4px; color: $deck_brand; font-weight: 700; }
 .deck-page-name { font-weight: 600; }
-.page-dot { min-width: 18px; min-height: 18px; padding: 0 2px; font-size: 10px; color: #35aef5; }
+.page-dot { min-width: 18px; min-height: 18px; padding: 0 2px; font-size: 10px; color: $accent_text; }
 .swatch { min-width: 24px; min-height: 24px; padding: 3px; border-radius: 999px; }
-.swatch:checked { box-shadow: inset 0 0 0 2px #35aef5; background: transparent; }
-.deck-popout { background: #111113; }
+.swatch:checked { box-shadow: inset 0 0 0 2px $accent; background: transparent; }
+.deck-popout { background: $popout; }
 .dimbtn { opacity: .45; }
 .sb-pad { padding: 10px 12px; }
-.sb-pad:hover { background: #313131; }
+.sb-pad:hover { background: $cell_hover; }
 .dimbtn:hover { opacity: 1; }
 """
 
@@ -3992,6 +3993,7 @@ class MixerWindow(Adw.ApplicationWindow):
         self.structure_changed()
         self.deck_layout_changed()
         self.rebuild_soundboards()
+        self.app.apply_theme()
         self.toast("Configuration imported")
 
     def open_rack_window(self, obj):
@@ -5234,12 +5236,15 @@ class App(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
-        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         Gtk.Window.set_default_icon_name(APP_ID)
-        prov = Gtk.CssProvider()
-        prov.load_from_data(CSS + fxm.RACK_CSS)
+        self.css = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            Gdk.Display.get_default(), self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        sm = Adw.StyleManager.get_default()
+        sm.connect("notify::dark", lambda *_: self._theme_follows_system() and self.apply_theme())
+        if hasattr(sm.props, "accent_color_rgba"):            # libadwaita 1.6+
+            sm.connect("notify::accent-color-rgba", lambda *_: self._accent_follows_system() and self.apply_theme())
+        self.apply_theme()
         q = Gio.SimpleAction.new("quit", None)
         q.connect("activate", lambda *_: self.shutdown())
         self.add_action(q)
@@ -5253,6 +5258,64 @@ class App(Adw.Application):
         for sig in (signal.SIGINT, signal.SIGTERM):
             add_signal(GLib.PRIORITY_DEFAULT, sig, self.shutdown)
 
+    # ------------------------------------------------------------------ appearance
+    def _look(self):
+        cfg = self.eng.cfg if self.eng else {}
+        return cfg.get("theme", amx_themes.DEFAULT_THEME), cfg.get("accent")
+
+    def _theme_follows_system(self):
+        return self._look()[0] == amx_themes.AUTO and not getattr(self, "_applying", False)
+
+    def _accent_follows_system(self):
+        return self._look()[1] == amx_themes.SYSTEM and not getattr(self, "_applying", False)
+
+    @staticmethod
+    def system_accent():
+        """The desktop's accent colour as '#rrggbb' (libadwaita 1.6+), else None."""
+        sm = Adw.StyleManager.get_default()
+        try:
+            if not sm.get_system_supports_accent_colors():
+                return None
+            c = sm.get_accent_color_rgba()
+        except (AttributeError, TypeError):
+            return None
+        return amx_themes.rgb_hex((c.red, c.green, c.blue))
+
+    def apply_theme(self):
+        """(Re)build the stylesheet from the configured theme and accent; safe to call any time."""
+        global BLUE
+        theme_id, accent = self._look()
+        sm = Adw.StyleManager.get_default()
+        self._applying = True
+        try:
+            if theme_id == amx_themes.AUTO:          # follow the desktop's dark/light preference
+                sm.set_color_scheme(Adw.ColorScheme.DEFAULT)
+                prefer_dark = sm.get_dark() if sm.get_system_supports_color_schemes() else True
+            else:
+                prefer_dark = True
+            css, tid, acc = amx_themes.render(CSS + fxm.RACK_CSS, theme_id, accent, prefer_dark=prefer_dark,
+                                              system_accent=self.system_accent(),
+                                              css_vars=(Gtk.get_major_version(), Gtk.get_minor_version()) >= (4, 16))
+            dark = amx_themes.THEMES[tid]["scheme"] == "dark"
+            if theme_id != amx_themes.AUTO or dark != sm.get_dark():
+                sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK if dark else Adw.ColorScheme.FORCE_LIGHT)
+        finally:
+            self._applying = False
+        if hasattr(self.css, "load_from_string"):     # GTK 4.12+
+            self.css.load_from_string(css)
+        else:
+            self.css.load_from_data(css.encode())
+        BLUE = amx_themes.hex_rgb(acc)                 # cairo-drawn deck keys and meters follow the accent
+
+        def redraw(w):
+            w.queue_draw()
+            c = w.get_first_child()
+            while c:
+                redraw(c)
+                c = c.get_next_sibling()
+        for top in Gtk.Window.list_toplevels():
+            redraw(top)
+
     def do_activate(self):
         if not self.win:
             if not self._audio_ready():
@@ -5262,6 +5325,8 @@ class App(Adw.Application):
             cfg = load_config() or default_config(eng)
             eng.cfg = cfg
             self.eng = eng
+            if cfg.get("theme", amx_themes.DEFAULT_THEME) != amx_themes.DEFAULT_THEME or cfg.get("accent"):
+                self.apply_theme()
             eng.reconcile()
             save_config(cfg)
             self.control = ControlServer(self)

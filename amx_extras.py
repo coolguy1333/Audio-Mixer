@@ -28,6 +28,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 import amx_sounds as snd  # noqa: E402
 import amx_system  # noqa: E402
 import amx_qr  # noqa: E402
+import amx_themes  # noqa: E402
 
 CONF_DIR = os.path.join(GLib.get_user_config_dir(), "audio-mixer")
 SOUNDS_DIR = os.path.join(CONF_DIR, "sounds")
@@ -1663,9 +1664,107 @@ class SettingsPage(Gtk.Box):
         self.body.append(g)
         return g
 
+    def appearance(self, win, cfg, app):
+        g = self.group("Appearance", "Themes modelled on desktop environments, so the mixer fits in beside "
+                                     "your other apps. The deck keeps its dark hardware look in every theme.")
+        fam = amx_themes.desktop_family()
+        ids = [amx_themes.AUTO] + list(amx_themes.THEMES)
+        labels = [f"Match my desktop ({amx_themes.FAMILIES[fam][0]})"] + \
+            [amx_themes.theme_label(t) for t in amx_themes.THEMES]
+        cur = cfg.get("theme", amx_themes.DEFAULT_THEME)
+        th = Adw.ComboRow(title="Theme", model=Gtk.StringList.new(labels),
+                          selected=ids.index(cur) if cur in ids else ids.index(amx_themes.DEFAULT_THEME))
+        if hasattr(th.props, "enable_search"):
+            th.set_enable_search(True)
+
+        def set_theme(r, _p):
+            cfg["theme"] = ids[r.get_selected()]
+            win.changed()
+            app.apply_theme()
+            GLib.idle_add(lambda: (self.rebuild(), False)[1])     # "Theme default" swatch changes colour
+        th.connect("notify::selected", set_theme)
+        g.add(th)
+
+        theme = amx_themes.THEMES[amx_themes.resolve(cur, Adw.StyleManager.get_default().get_dark())]
+        accent = cfg.get("accent")
+        sys_acc = app.system_accent()
+        choices = [("Theme default", None, theme["accent"])]
+        if sys_acc:
+            choices.append(("Desktop accent", amx_themes.SYSTEM, sys_acc))
+        choices += [(n, h, h) for n, h in amx_themes.ACCENTS]
+        known = {c[1] for c in choices}
+        custom = accent if amx_themes.valid_hex(accent) and accent not in known else None
+
+        row = Adw.ActionRow(title="Accent colour", subtitle="Sliders, highlights, switches and the deck's lit keys")
+        g.add(row)
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, min_children_per_line=6,
+                           column_spacing=2, row_spacing=2, margin_start=12, margin_end=12, margin_bottom=10)
+        first = None
+
+        def pick(btn, value):
+            if btn.get_active() and cfg.get("accent") != value:
+                if value is None:
+                    cfg.pop("accent", None)
+                else:
+                    cfg["accent"] = value
+                win.changed()
+                app.apply_theme()
+
+        def swatch(label, value, color, active):
+            nonlocal first
+            da = Gtk.DrawingArea(content_width=22, content_height=22)
+
+            def draw(_a, cr, w, h, c=color, auto=value in (None, amx_themes.SYSTEM)):
+                r, gg, b = amx_themes.hex_rgb(c)
+                cr.arc(w / 2, h / 2, min(w, h) / 2 - 1, 0, 2 * math.pi)
+                cr.set_source_rgb(r, gg, b)
+                cr.fill()
+                if auto:                    # a small ring marks "follows something else"
+                    cr.arc(w / 2, h / 2, min(w, h) / 2 - 6, 0, 2 * math.pi)
+                    cr.set_source_rgba(*amx_themes.hex_rgb(amx_themes.on_color(c)), 0.85)
+                    cr.set_line_width(2)
+                    cr.stroke()
+            da.set_draw_func(draw)
+            b = Gtk.ToggleButton(css_classes=["flat", "circular", "swatch"], tooltip_text=label, child=da, active=active,
+                                 halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            if first:
+                b.set_group(first)
+            else:
+                first = b
+            b.connect("toggled", pick, value)
+            flow.append(b)
+            return b
+
+        for label, value, color in choices:
+            swatch(label, value, color, accent == value or (value is None and accent not in known and not custom))
+        if custom:
+            swatch(f"Custom ({custom})", custom, custom, True)
+
+        if hasattr(Gtk, "ColorDialogButton"):     # GTK 4.10+
+            rgba = Gdk.RGBA()
+            rgba.parse(custom or amx_themes.accent_for(theme, accent, sys_acc))
+            cb = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(title="Accent colour", with_alpha=False),
+                                       rgba=rgba, valign=Gtk.Align.CENTER, tooltip_text="Pick any colour")
+
+            def custom_pick(btn, _p):
+                c = btn.get_rgba()
+                hx = amx_themes.rgb_hex((c.red, c.green, c.blue))
+                if hx != cfg.get("accent"):
+                    cfg["accent"] = hx
+                    win.changed()
+                    app.apply_theme()
+                    GLib.idle_add(lambda: (self.rebuild(), False)[1])
+            cb.connect("notify::rgba", custom_pick)
+            row.add_suffix(cb)
+        lb = Adw.PreferencesRow(activatable=False, selectable=False)
+        lb.set_child(flow)
+        g.add(lb)
+
     def rebuild(self):
         _clear(self.body)
         win, cfg, app = self.win, self.win.cfg, self.win.app
+
+        self.appearance(win, cfg, app)
 
         # ---- startup
         g = self.group("Startup")
