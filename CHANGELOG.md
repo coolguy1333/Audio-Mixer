@@ -1,5 +1,30 @@
 # Changelog
 
+## [1.5.0](https://github.com/coolguy1333/Audio-Mixer/compare/v1.4.1...v1.5.0) (2026-11-30)
+
+
+### Features
+
+* a font per theme ([2b93da1](https://github.com/coolguy1333/Audio-Mixer/commit/2b93da1ef76094422d8a0430a3169322cba283d8))
+* add the Material You theme and more ways to pick a custom accent ([05acc4c](https://github.com/coolguy1333/Audio-Mixer/commit/05acc4c095c8d1ca725b89a09a9e3ba65ac07d37))
+* bundle free Latin-only fonts for the themes ([b672ae1](https://github.com/coolguy1333/Audio-Mixer/commit/b672ae144b66cad3952634ce229baee5de787988))
+* bundle Google Sans for Material, and offer to get missing theme fonts ([53a6439](https://github.com/coolguy1333/Audio-Mixer/commit/53a6439aaaaefef414a9b9970fe499fe6981c2ee))
+* darker Breeze Dark ([3453303](https://github.com/coolguy1333/Audio-Mixer/commit/3453303fc6a56c0fc8a7bf2e60b4e7a8bc67aad2))
+* darker dark themes, closer to their desktops ([5984cbd](https://github.com/coolguy1333/Audio-Mixer/commit/5984cbd16fa514af93088e666aef1f7c573fa0a2))
+* desktop-environment themes and an accent colour ([05acc4c](https://github.com/coolguy1333/Audio-Mixer/commit/05acc4c095c8d1ca725b89a09a9e3ba65ac07d37))
+* give every desktop theme its own shapes ([804d3c6](https://github.com/coolguy1333/Audio-Mixer/commit/804d3c66da41509502bd020262c17716337ead20))
+* theme the title bar; chosen themes outrank KDE's GTK colours ([5debfb4](https://github.com/coolguy1333/Audio-Mixer/commit/5debfb42669b4e6bc852e40fae4b754a873a4353))
+* title bar height, title text and window-button icons per theme ([de5d8c9](https://github.com/coolguy1333/Audio-Mixer/commit/de5d8c94c13c6fcf833d202f647f1b5c1654d93d))
+
+
+### Bug Fixes
+
+* a chosen accent wins over KDE's colours in the classic theme too ([c163498](https://github.com/coolguy1333/Audio-Mixer/commit/c163498ddb157589159f51ceff1c2c70ff40bd0e))
+* classic theme leaves libadwaita's accent alone unless one is chosen ([05acc4c](https://github.com/coolguy1333/Audio-Mixer/commit/05acc4c095c8d1ca725b89a09a9e3ba65ac07d37))
+* ignore saved custom accents that aren't a list of colour codes ([8b39903](https://github.com/coolguy1333/Audio-Mixer/commit/8b39903cd4e3a232a8f392babfd9b0da1d765d51))
+* reliably pick up fonts installed while the mixer runs ([52a42d3](https://github.com/coolguy1333/Audio-Mixer/commit/52a42d3db10d6d2717d8fbafe7ba7dc4566d7dc2))
+* use the desktop's exact accent colour ([0939e00](https://github.com/coolguy1333/Audio-Mixer/commit/0939e00bc1515f58a92382b46880261fc27357f2))
+
 ## [1.4.1](https://github.com/coolguy1333/Audio-Mixer/compare/v1.4.0...v1.4.1) (2026-11-30)
 
 
