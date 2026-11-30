@@ -279,6 +279,36 @@ def parse_hex(text):
     return f"#{t.lower()}" if re.fullmatch(r"[0-9a-fA-F]{6}", t) else None
 
 
+def portal_accent(value):
+    """The XDG portal's org.freedesktop.appearance accent-color, (r, g, b) floats in 0..1, as
+    '#rrggbb'. Values out of range mean "no accent set" (per the portal spec)."""
+    try:
+        r, g, b = (float(v) for v in value)
+    except (TypeError, ValueError):
+        return None
+    if not all(0 <= v <= 1 for v in (r, g, b)):
+        return None
+    return rgb_hex((r, g, b))
+
+
+def kde_accent(text):
+    """The accent colour from a KDE kdeglobals file: [General] AccentColor if set (Plasma 5.25+,
+    also used for the wallpaper-based accent), else the colour scheme's selection colour."""
+    section, found = None, {}
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+        elif "=" in line and section in ("General", "Colors:Selection"):
+            k, v = line.split("=", 1)
+            found[(section, k.strip())] = v.strip()
+    for key in (("General", "AccentColor"), ("Colors:Selection", "BackgroundNormal")):
+        parts = found.get(key, "").split(",")
+        if len(parts) in (3, 4) and all(p.strip().isdigit() and int(p) <= 255 for p in parts):
+            return rgb_hex(tuple(int(p) / 255 for p in parts[:3]))
+    return None
+
+
 def accent_for(theme, accent, system_accent=None):
     """The accent colour to use: a chosen '#rrggbb', the desktop's, or the theme's own."""
     if accent == SYSTEM and valid_hex(system_accent):

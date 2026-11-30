@@ -5245,6 +5245,7 @@ class App(Adw.Application):
         sm.connect("notify::dark", lambda *_: self._theme_follows_system() and self.apply_theme())
         if hasattr(sm.props, "accent_color_rgba"):            # libadwaita 1.6+
             sm.connect("notify::accent-color-rgba", lambda *_: self._accent_follows_system() and self.apply_theme())
+        self._watch_portal()
         self.apply_theme()
         q = Gio.SimpleAction.new("quit", None)
         q.connect("activate", lambda *_: self.shutdown())
@@ -5270,9 +5271,41 @@ class App(Adw.Application):
     def _accent_follows_system(self):
         return self._look()[1] == amx_themes.SYSTEM and not getattr(self, "_applying", False)
 
-    @staticmethod
-    def system_accent():
-        """The desktop's accent colour as '#rrggbb' (libadwaita 1.6+), else None."""
+    _PORTAL = ("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings")
+
+    @classmethod
+    def _portal_accent(cls):
+        """The exact accent from the desktop's settings portal, or None. (libadwaita rounds it to
+        the nearest of its nine presets, so it can't be used for "Desktop accent".)"""
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            for method, args in (("ReadOne", ("org.freedesktop.appearance", "accent-color")),
+                                 ("Read", ("org.freedesktop.appearance", "accent-color"))):
+                try:
+                    res = bus.call_sync(cls._PORTAL[0], cls._PORTAL[1], cls._PORTAL[2], method,
+                                        GLib.Variant("(ss)", args), None, Gio.DBusCallFlags.NONE, 300, None)
+                    return amx_themes.portal_accent(res.unpack()[0])
+                except GLib.Error as e:
+                    if "UnknownMethod" not in str(e):     # older portals only have Read
+                        return None
+        except GLib.Error:
+            pass
+        return None
+
+    @classmethod
+    def system_accent(cls):
+        """The desktop's accent colour as '#rrggbb': the settings portal, then KDE's kdeglobals,
+        then libadwaita's (rounded) accent. None when the desktop has no accent colour."""
+        acc = cls._portal_accent()
+        if acc:
+            return acc
+        try:
+            with open(os.path.join(GLib.get_user_config_dir(), "kdeglobals")) as f:
+                acc = amx_themes.kde_accent(f.read())
+            if acc:
+                return acc
+        except OSError:
+            pass
         sm = Adw.StyleManager.get_default()
         try:
             if not sm.get_system_supports_accent_colors():
@@ -5281,6 +5314,19 @@ class App(Adw.Application):
         except (AttributeError, TypeError):
             return None
         return amx_themes.rgb_hex((c.red, c.green, c.blue))
+
+    def _watch_portal(self):
+        """Re-apply when the desktop's accent changes (the portal signals it)."""
+        def changed(_c, _s, _p, _i, _sig, params):
+            ns, key = params.unpack()[:2]
+            if ns == "org.freedesktop.appearance" and key == "accent-color" and self._accent_follows_system():
+                self.apply_theme()
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            bus.signal_subscribe(self._PORTAL[0], self._PORTAL[2], "SettingChanged", self._PORTAL[1], None,
+                                 Gio.DBusSignalFlags.NONE, changed)
+        except GLib.Error:
+            pass
 
     def apply_theme(self):
         """(Re)build the stylesheet from the configured theme and accent; safe to call any time."""
