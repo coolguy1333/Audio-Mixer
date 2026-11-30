@@ -64,7 +64,9 @@ Downloads are cached in `~/.cache/audio-mixer/web/` (safe to delete). Freesound,
 - a master section on the right with each mix's master fader, or, inside a mix layer, that mix's master plus a fader and mute for every output device
 - soundboard pads, and scenes (profiles)
 
-Changes appear both ways within a frame or two. The page is `web/companion.html`. It is off by default and can start with the mixer. **There is no password**: anyone who can reach the port can change your mixer, so leave it off on networks you don't control.
+Changes appear both ways within a frame or two. The page is `web/companion.html`. It is off by default and can start with the mixer.
+
+**Pairing:** scan the QR code in **Settings ▸ Web Companion** with the phone's camera, or open the link shown under it. The link carries a key, and the server answers nothing without it, so only devices you pair can use the mixer. Phones paired before this needs one new scan. **Make new key** unpairs every phone. **Allow phones on my network** (on by default) can be turned off to serve only this computer (127.0.0.1). Anyone who has the link can still change your mixer, so leave the server off on networks you don't control.
 
 ### Profiles
 
@@ -93,14 +95,31 @@ The feature set follows [Waveline](https://github.com/Nakildias/Waveline). This 
 
 ## Requirements
 
-- PipeWire with `pipewire-pulse` (or PulseAudio), plus `pactl` and `parec`
+- PipeWire with `pipewire-pulse`, or PulseAudio; plus `pactl` and `parec`
 - Python 3.10+, PyGObject, GTK 4, libadwaita 1.5+, pycairo
-- For effects: `gcc` and `rnnoise` (without rnnoise everything except noise suppression works)
-- Optional: `ffmpeg` (soundboard formats and online-sound previews), `yt-dlp` (soundboard sounds from video sites), `fluidsynth` (MIDI instruments), KDE Plasma (KWin) for the deck's always-on-top and hide-from-taskbar options, `nvidia-smi` for NVIDIA GPU stats
+- For effects: PipeWire (each effect chain runs as a `pipewire` process; with PulseAudio alone everything else works), `gcc`, and `rnnoise` (without it everything except noise suppression works)
+- Optional: `ffmpeg` (soundboard formats and online-sound previews), `yt-dlp` (soundboard sounds from video sites), `fluidsynth` (MIDI instruments), `nvidia-smi` for NVIDIA GPU stats
+- Always-on-top and hide-from-taskbar for the deck and soundboard pop-outs: KDE Plasma (KWin), or `wmctrl` on other X11 desktops. GNOME and other Wayland desktops don't let apps do this.
 
-Arch / CachyOS: `sudo pacman -S python-gobject gtk4 libadwaita python-cairo libpulse gcc rnnoise ffmpeg fluidsynth`
+| Distro | Install |
+|---|---|
+| Arch / CachyOS / Manjaro | `sudo pacman -S python-gobject gtk4 libadwaita python-cairo libpulse gcc rnnoise ffmpeg fluidsynth` |
+| Ubuntu 24.04+ / Debian 13 | `sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 pipewire-pulse pulseaudio-utils gcc ffmpeg fluidsynth` (no rnnoise package: noise suppression is off) |
+| Fedora | `sudo dnf install python3-gobject python3-cairo gtk4 libadwaita pulseaudio-utils gcc ffmpeg-free fluidsynth` |
+| openSUSE | `sudo zypper install python3-gobject python3-gobject-cairo typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 pulseaudio-utils gcc fluidsynth` |
 
-Ubuntu 24.04: `sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 pipewire-pulse pulseaudio-utils gcc ffmpeg fluidsynth`, then run `python3 audio_mixer.py`. Ubuntu doesn't package rnnoise, so noise suppression is off there; everything else works.
+Then run `python3 audio_mixer.py`, or use the install script below. If `pactl` is missing, the mixer tells you the install command for your distro.
+
+**Windows:** the full mixer needs PipeWire, so on Windows there is the soundboard as its own app: download `AudioMixerSoundboard.exe` from the [latest release](https://github.com/coolguy1333/Audio-Mixer/releases/latest). Setup (VB-Cable for Discord / OBS, hotkeys, Stream Deck links) is in [windows/README.md](windows/README.md).
+
+## Ports and files
+
+| What | Default | Change it in |
+|---|---|---|
+| Web Companion (Linux) | port 8787 | **Settings ▸ Web Companion ▸ Port** (stop the server first) |
+| Windows soundboard (its window, phones, Stream Deck links) | port 8788 | **⚙ ▸ Phone companion ▸ Port**, then restart the app (or `"port"` in `%APPDATA%\AudioMixerSoundboard\config.json`) |
+| Control socket (`audio-mixer ctl`, OpenDeck) | `$XDG_RUNTIME_DIR/audio-mixer.sock` | When `XDG_RUNTIME_DIR` isn't set: a private folder, `/tmp/audio-mixer-<your user id>/` (only you can open it) |
+| Settings | `~/.config/audio-mixer/config.json` | |
 
 ## Install (any distro)
 
@@ -156,7 +175,7 @@ Closing the window keeps the mixer running so your audio stays routed. Without a
 sh opendeck/install.sh
 ```
 
-Restart OpenDeck afterwards. The plugin talks to the mixer through a local socket at `$XDG_RUNTIME_DIR/audio-mixer.sock`, which takes JSON lines. The protocol is documented in `ControlServer` in `audio_mixer.py`.
+Restart OpenDeck afterwards. The plugin talks to the mixer through its local control socket (see **Ports and files**), which takes JSON lines. The protocol is documented in `ControlServer` in `audio_mixer.py`.
 
 ## Releases
 

@@ -1,18 +1,21 @@
 """Audio Mixer extras: Soundboard, Web Companion, Profiles, MIDI instruments, Settings page."""
 import copy
 import hashlib
+import hmac
 import http.server
 import json
 import math
 import os
 import queue
 import random
+import secrets
 import shutil
 import socket
 import socketserver
 import subprocess
 import threading
 import time
+import urllib.parse
 import zipfile
 from array import array
 
@@ -23,6 +26,8 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 import amx_sounds as snd  # noqa: E402
+import amx_system  # noqa: E402
+import amx_qr  # noqa: E402
 
 CONF_DIR = os.path.join(GLib.get_user_config_dir(), "audio-mixer")
 SOUNDS_DIR = os.path.join(CONF_DIR, "sounds")
@@ -100,6 +105,19 @@ def _pdeathsig():
 
 
 # =========================================================================== soundboard
+class BackupTooLarge(ValueError):
+    pass
+
+
+def _num(v, default, lo, hi):
+    """A number from an imported file, kept in [lo, hi]; default when it isn't a finite number."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return default
+    return min(max(f, lo), hi) if math.isfinite(f) else default
+
+
 class Soundboard:
     """Pads that play audio clips into a mixer channel. State lives in cfg["soundboard"]."""
     AUDIO = ["Audio files", "*.wav", "*.mp3", "*.ogg", "*.oga", "*.opus", "*.flac", "*.m4a", "*.aac",
@@ -444,20 +462,35 @@ class Soundboard:
             b.pop("channel", None)
             z.writestr("soundboard.json", json.dumps(b, indent=2))
 
+    MAX_IMPORT_BYTES = 2 << 30      # a backup may unpack to at most 2 GB (a zip bomb stops there)
+
     def import_zip(self, path):
         os.makedirs(SOUNDS_DIR, exist_ok=True)
         self.skipped = []
         known = {self.digest(x) for x in self.board["sounds"]}
+        exts = {p[1:].lower() for p in self.AUDIO[1:]}          # "*.wav" -> ".wav"
+        budget = [self.MAX_IMPORT_BYTES]
+
+        def chunks(src):
+            """Read a member, counting what's actually unpacked (the zip's own size fields can lie)."""
+            for chunk in iter(lambda: src.read(1 << 20), b""):
+                budget[0] -= len(chunk)
+                if budget[0] < 0:
+                    raise BackupTooLarge("this backup unpacks to more than 2 GB, so it wasn't imported")
+                yield chunk
         with zipfile.ZipFile(path) as z:
+            if z.getinfo("soundboard.json").file_size > 1 << 20:
+                raise BackupTooLarge("this backup's soundboard.json is too large")
             b = json.loads(z.read("soundboard.json"))
             n = 0
             for s in b.get("sounds", []):
-                arc = s.get("file", "")
-                if not arc.startswith("sounds/") or ".." in arc or arc not in z.namelist():
+                arc = str(s.get("file", ""))
+                if not arc.startswith("sounds/") or ".." in arc or arc not in z.namelist() \
+                        or os.path.splitext(arc)[1].lower() not in exts:
                     continue
                 h = hashlib.sha1()
                 with z.open(arc) as src:
-                    for chunk in iter(lambda: src.read(1 << 20), b""):
+                    for chunk in chunks(src):
                         h.update(chunk)
                 dig = h.hexdigest()
                 if dig in known:                         # this audio is already on the board
@@ -470,12 +503,18 @@ class Soundboard:
                 while os.path.exists(dest):              # never overwrite a sound already on the board
                     dest = f"{stem}-{k}{ext}"
                     k += 1
-                with z.open(arc) as src, open(dest, "wb") as out:
-                    shutil.copyfileobj(src, out)
+                try:
+                    with z.open(arc) as src, open(dest, "wb") as out:
+                        for chunk in chunks(src):
+                            out.write(chunk)
+                except BaseException:
+                    os.unlink(dest)                      # no half-written sound left behind
+                    raise
                 used = {x["id"] for x in self.board["sounds"]}
                 sid = str(s.get("id")) if str(s.get("id")) not in used else self.new_id()
                 e = {"id": sid, "name": str(s.get("name", "Sound"))[:40], "file": dest,
-                     "start": float(s.get("start") or 0), "end": s.get("end"), "vol": int(s.get("vol", 100)),
+                     "start": _num(s.get("start"), 0.0, 0.0, 86400.0), "end": None if s.get("end") is None
+                     else _num(s.get("end"), None, 0.0, 86400.0), "vol": int(_num(s.get("vol"), 100, 0, 200)),
                      "sha1": dig}
                 if isinstance(s.get("src"), str):
                     e["src"] = s["src"]
@@ -1326,15 +1365,37 @@ def set_autostart(on, hidden=True):
 COMPANION_PAGE =os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "companion.html")
 
 
-def companion_html():
+def companion_html(token):
+    """The phone page, with the pairing key filled in (it sends the key with every request)."""
     try:
         with open(COMPANION_PAGE, "rb") as f:
-            return f.read()
+            return f.read().replace(b"__TOKEN__", token.encode())
     except OSError:
         return b"<!doctype html><title>Audio Mixer</title><p>web/companion.html is missing.</p>"
 
-MANIFEST = json.dumps({"name": "Audio Mixer Console", "short_name": "Mixer", "display": "standalone", "start_url": "/",
-                       "background_color": "#151517", "theme_color": "#151517", "icons": []})
+
+def companion_manifest(token):
+    return json.dumps({"name": "Audio Mixer Console", "short_name": "Mixer", "display": "standalone",
+                       "start_url": f"/?t={token}", "background_color": "#151517", "theme_color": "#151517",
+                       "icons": []})
+
+
+PAIR_PAGE = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+             "<title>Audio Mixer</title><body style='font:16px system-ui;background:#151517;color:#ddd;padding:24px'>"
+             "<h2>Pair this phone</h2><p>On the computer, open Audio Mixer's <b>Settings ▸ Web Companion</b> and "
+             "scan the QR code there with this phone (or open the link shown under it). The link carries a key, "
+             "so only phones you pair can use the mixer.</p>")
+
+
+def companion_cfg(cfg):
+    """cfg["companion"] with every setting filled in: port 8787, LAN access on (as before), a pairing key."""
+    cc = cfg.setdefault("companion", {})
+    cc.setdefault("port", 8787)
+    cc.setdefault("autostart", False)
+    cc.setdefault("lan", True)
+    if not isinstance(cc.get("token"), str) or len(cc["token"]) < 16:
+        cc["token"] = secrets.token_urlsafe(16)
+    return cc
 
 
 class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
@@ -1343,8 +1404,10 @@ class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 class Companion:
-    """A phone / tablet remote served over HTTP: page + JSON commands + Server-Sent Events.
-    No password: anyone who can reach the port can drive the mixer. Off unless switched on."""
+    """A phone / tablet remote served over HTTP: page + JSON commands + Server-Sent Events. Off unless switched on.
+    Every request needs the pairing key (in the QR code / link: ?t=…, or the X-Token header), and a Host
+    header naming this computer. It listens on all interfaces only while "Allow phones on my network" is on,
+    otherwise on 127.0.0.1."""
 
     def __init__(self, app):
         self.app = app
@@ -1361,10 +1424,19 @@ class Companion:
     def running(self):
         return self.httpd is not None
 
+    def cfg(self):
+        cfg = self.app.eng.cfg
+        had_key = isinstance((cfg.get("companion") or {}).get("token"), str)
+        cc = companion_cfg(cfg)
+        if not had_key and getattr(self.app, "win", None):      # save a new pairing key right away
+            GLib.idle_add(lambda: (self.app.win.changed(), False)[1])
+        return cc
+
     def start(self, port):
         if self.httpd:
             return True
         comp = self
+        lan = bool(self.cfg().get("lan", True))
 
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -1376,17 +1448,39 @@ class Companion:
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(b)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
                 self.end_headers()
                 self.wfile.write(b)
 
+            def _checked(self):
+                """None when the request may go on; otherwise it was answered with an error."""
+                if not amx_system.host_ok(self.headers.get("Host"), lan, amx_system.this_host_names()):
+                    self._send(403, '{"error":"bad host"}', "application/json")
+                    return False
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                key = self.headers.get("X-Token") or (q.get("t") or [""])[0]
+                if not hmac.compare_digest(key.encode(), comp.cfg()["token"].encode()):
+                    if urllib.parse.urlparse(self.path).path in ("/", "/index.html"):
+                        self._send(403, PAIR_PAGE, "text/html; charset=utf-8")
+                    else:
+                        self._send(401, '{"error":"pair this device: scan the QR code in Settings"}',
+                                   "application/json")
+                    return False
+                return True
+
             def do_GET(self):
-                if self.path in ("/", "/index.html"):
-                    self._send(200, companion_html(), "text/html; charset=utf-8")
-                elif self.path == "/manifest.json":
-                    self._send(200, MANIFEST, "application/manifest+json")
-                elif self.path == "/api/state":
+                if not self._checked():
+                    return
+                path = urllib.parse.urlparse(self.path).path
+                token = comp.cfg()["token"]
+                if path in ("/", "/index.html"):
+                    self._send(200, companion_html(token), "text/html; charset=utf-8")
+                elif path == "/manifest.json":
+                    self._send(200, companion_manifest(token), "application/manifest+json")
+                elif path == "/api/state":
                     self._send(200, comp.state, "application/json")
-                elif self.path == "/api/events":
+                elif path == "/api/events":
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
                     self.send_header("Cache-Control", "no-store")
@@ -1418,10 +1512,17 @@ class Companion:
                     self._send(404, "not found", "text/plain")
 
             def do_POST(self):
-                if self.path != "/api/cmd":
+                if not self._checked():
+                    return
+                if urllib.parse.urlparse(self.path).path != "/api/cmd":
                     return self._send(404, "not found", "text/plain")
+                # a JSON body can't be sent cross-site without a CORS preflight, which this server never allows
+                if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                    return self._send(415, '{"error":"send application/json"}', "application/json")
                 try:
-                    n = min(int(self.headers.get("Content-Length") or 0), 65536)
+                    n = int(self.headers.get("Content-Length") or 0)
+                    if not 0 <= n <= 65536:
+                        raise ValueError
                     msg = json.loads(self.rfile.read(n) or b"{}")
                     if not isinstance(msg, dict):
                         raise ValueError
@@ -1442,8 +1543,11 @@ class Companion:
                     res = {"error": "timeout"}
                 self._send(200, json.dumps(res), "application/json")
 
+            def do_OPTIONS(self):            # no CORS, ever
+                self._send(405, '{"error":"not allowed"}', "application/json")
+
         try:
-            self.httpd = _Server(("0.0.0.0", int(port)), H)
+            self.httpd = _Server(("0.0.0.0" if lan else "127.0.0.1", int(port)), H)
         except OSError as e:
             self.error = str(e)
             self.httpd = None
@@ -1497,25 +1601,47 @@ class Companion:
                 self.mversion += 1
         return True
 
-    @staticmethod
-    def urls(port):
-        out = []
-        try:
-            r = subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True, text=True, timeout=2)
-            for line in r.stdout.splitlines():
-                parts = line.split()
-                if len(parts) >= 4 and parts[1] != "lo":
-                    out.append(f"http://{parts[3].split('/')[0]}:{port}")
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        out.append(f"http://{socket.gethostname()}.local:{port}")
-        return out
+    def urls(self, port):
+        """Links that open the companion with this computer's pairing key, best first."""
+        cc = self.cfg()
+        t = cc["token"]
+        if not cc.get("lan", True):
+            return [f"http://127.0.0.1:{port}/?t={t}"]
+        return ([f"http://{ip}:{port}/?t={t}" for ip in amx_system.lan_ips()] +
+                [f"http://{socket.gethostname()}.local:{port}/?t={t}"])
 
 
 # =========================================================================== settings page
 LATENCIES = [("Lowest (3 ms buffers, ~4 ms)", 3), ("Low (5 ms buffers, ~9 ms) — default", 5),
              ("Relaxed (10 ms buffers, ~14 ms)", 10), ("Safe (20 ms buffers, ~35 ms)", 20),
              ("Very safe (40 ms buffers)", 40)]
+
+
+def qr_widget(text, scale=5):
+    """A QR code of text, drawn black on white with a quiet zone. None if it's too long for a QR code."""
+    try:
+        rows = amx_qr.encode(text)
+    except amx_qr.TooLong:
+        return None
+    n = len(rows)
+    side = (n + 8) * scale
+    area = Gtk.DrawingArea(content_width=side, content_height=side, halign=Gtk.Align.CENTER,
+                           tooltip_text=text)
+
+    def draw(_a, cr, w, h):
+        cr.set_source_rgb(1, 1, 1)
+        cr.rectangle(0, 0, w, h)
+        cr.fill()
+        cell = min(w, h) / (n + 8)
+        ox, oy = (w - cell * n) / 2, (h - cell * n) / 2
+        cr.set_source_rgb(0, 0, 0)
+        for y, row in enumerate(rows):
+            for x, dark in enumerate(row):
+                if dark:
+                    cr.rectangle(ox + x * cell, oy + y * cell, cell + 0.3, cell + 0.3)
+        cr.fill()
+    area.set_draw_func(draw)
+    return area
 
 
 class SettingsPage(Gtk.Box):
@@ -1675,13 +1801,19 @@ class SettingsPage(Gtk.Box):
 
         # ---- companion
         comp = app.companion
-        cc = cfg.setdefault("companion", {"port": 8787, "autostart": False})
+        cc = comp.cfg()
         g = self.group("Web Companion",
-                       "Control the mixer and the soundboard from a phone or tablet on your network, in a browser. "
-                       "There is no password: anyone who can reach this computer on the port can change your mixer "
-                       "while it runs. Leave it off on networks you don't control.")
+                       "Control the mixer and the soundboard from a phone or tablet, in a browser. Pair a phone by "
+                       "scanning the QR code below: the link carries a key, so only devices you pair can use it. "
+                       "Anyone with the link can change your mixer while the server runs.")
         on = Adw.SwitchRow(title="Run the companion server", active=comp.running,
                            subtitle=f"Couldn't start: {comp.error}" if comp.error and not comp.running else "")
+
+        def restart():
+            if comp.running:
+                comp.stop()
+                if not comp.start(cc.get("port", 8787)):
+                    win.toast(f"Couldn't start: {comp.error}")
 
         def toggle(r, _p):
             if r.get_active():
@@ -1692,8 +1824,20 @@ class SettingsPage(Gtk.Box):
             GLib.idle_add(lambda: (self.rebuild(), False)[1])
         on.connect("notify::active", toggle)
         g.add(on)
+        lan = Adw.SwitchRow(title="Allow phones on my network",
+                            subtitle="Off: only this computer can open it (http://127.0.0.1)",
+                            active=bool(cc.get("lan", True)))
+
+        def set_lan(r, _p):
+            cc["lan"] = r.get_active()
+            win.changed()
+            restart()
+            GLib.idle_add(lambda: (self.rebuild(), False)[1])
+        lan.connect("notify::active", set_lan)
+        g.add(lan)
         port = Adw.SpinRow.new_with_range(1024, 65535, 1)
         port.set_title("Port")
+        port.set_subtitle("Change it if another program uses 8787 (stop the server first)")
         port.set_value(cc.get("port", 8787))
         port.set_sensitive(not comp.running)
         port.connect("notify::value", lambda r, _p: (cc.__setitem__("port", int(r.get_value())), win.changed()))
@@ -1701,9 +1845,32 @@ class SettingsPage(Gtk.Box):
         auto = Adw.SwitchRow(title="Start it with the mixer", active=bool(cc.get("autostart")))
         auto.connect("notify::active", lambda r, _p: (cc.__setitem__("autostart", r.get_active()), win.changed()))
         g.add(auto)
+        rekey = Adw.ActionRow(title="New pairing key",
+                              subtitle="Unpairs every phone; pair the ones you keep with the new QR code")
+        rk = Gtk.Button(label="Make new key", valign=Gtk.Align.CENTER)
+
+        def new_key(*_):
+            cc["token"] = secrets.token_urlsafe(16)
+            win.changed()
+            win.toast("New key: scan the new QR code on each phone")
+            GLib.idle_add(lambda: (self.rebuild(), False)[1])
+        rk.connect("clicked", new_key)
+        rekey.add_suffix(rk)
+        g.add(rekey)
         if comp.running:
-            for u in comp.urls(cc.get("port", 8787)):
-                r = Adw.ActionRow(title=u, title_selectable=True)
+            urls = comp.urls(cc.get("port", 8787))
+            if urls:
+                qr = qr_widget(urls[0])
+                if qr is not None:
+                    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=10,
+                                  halign=Gtk.Align.CENTER)
+                    box.append(qr)
+                    box.append(Gtk.Label(label="Scan with the phone's camera", css_classes=["sub"], margin_bottom=10))
+                    row = Adw.PreferencesRow(activatable=False)      # a row, so it stays above the links
+                    row.set_child(box)
+                    g.add(row)
+            for u in urls:
+                r = Adw.ActionRow(title=GLib.markup_escape_text(u), title_selectable=True)
                 cp = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"],
                                 tooltip_text="Copy")
                 cp.connect("clicked", lambda _b, u=u: (Gdk.Display.get_default().get_clipboard().set(u),
@@ -1772,6 +1939,9 @@ class SettingsPage(Gtk.Box):
         def done(path):
             try:
                 n = self.win.app.board.import_zip(path)
+            except BackupTooLarge as e:
+                self.win.toast(str(e))
+                return
             except (OSError, ValueError, KeyError, zipfile.BadZipFile):
                 self.win.toast("That file isn't a soundboard export")
                 return
