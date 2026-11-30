@@ -74,6 +74,17 @@ def light_mode():
         return False
 
 
+def transparency():
+    """Windows' "Transparency effects" setting (Settings > Personalization > Colors). Mica needs it:
+    with it off, Windows draws a plain colour instead. Missing means on (Windows' default)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        return bool(_reg(PERSONALIZE, "EnableTransparency"))
+    except OSError:
+        return True
+
+
 def build():
     try:
         return sys.getwindowsversion().build if sys.platform == "win32" else 0

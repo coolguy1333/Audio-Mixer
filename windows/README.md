@@ -13,7 +13,7 @@ A soundboard for Windows 10 and 11, built from the Linux Audio Mixer's soundboar
 - **Stream Deck and scripts:** every sound has a URL that plays, stops or toggles it.
 - **Phone companion** (opt-in): use the board from a phone on your network. Pair a phone by scanning the QR code in **⚙ ▸ Phone companion**.
 - **Backup:** export and import all sounds as one `.zip`. It also imports the Linux mixer's soundboard exports.
-- **Windows 11 look:** follows Windows' light or dark mode and your accent colour, with a matching title bar. New installs start with it; if you used the soundboard before, it keeps the classic dark look until you pick Windows 11 in **⚙ ▸ Appearance**. Appearance also switches back to the classic dark look, or turns on **Mica**, the see-through background of Windows 11's own apps that softly takes on your wallpaper's colours (Windows 11 only).
+- **Windows 11 look:** follows Windows' light or dark mode and your accent colour, with a matching title bar. New installs start with it; if you used the soundboard before, it keeps the classic dark look until you pick Windows 11 in **⚙ ▸ Appearance**. Appearance also switches back to the classic dark look, or turns on **Mica**, the see-through background of Windows 11's own apps that softly takes on your wallpaper's colours (Windows 11 only). Mica needs **Transparency effects** turned on in Windows (**Settings ▸ Personalization ▸ Colors**); with it off, Windows shows a plain colour instead, and the soundboard's settings say so and offer a button to that page. Turning Mica on takes full effect after restarting the app.
 
 ## Install
 

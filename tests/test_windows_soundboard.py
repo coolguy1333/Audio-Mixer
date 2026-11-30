@@ -433,6 +433,7 @@ class Server(Base):
     def test_look_and_mica_settings(self):
         st = self.call("/api/state")
         self.assertEqual((st["settings"]["look"], st["settings"]["mica"]), ("win11", False))   # the new default
+        self.assertIn("transparency", st)                                   # Settings warns when it's off
         self.assertIn(b'data-look="win11"', self.call("/"))                 # no flash of the classic look
         looks = []
         self.app.on_look = lambda: looks.append(1)
@@ -483,6 +484,7 @@ class Look(unittest.TestCase):
         self.assertIsNone(sb_look.accent())
         self.assertFalse(sb_look.light_mode())
         self.assertFalse(sb_look.mica_supported())
+        self.assertFalse(sb_look.transparency())
         self.assertFalse(sb_look.style_window(object(), "win11", False, True))
         self.assertEqual(sb_look.background("classic", True), "#1d1d1f")
         self.assertEqual(sb_look.background("win11", True), "#f3f3f3")

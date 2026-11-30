@@ -37,7 +37,9 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 input[type=range] { accent-color: var(--accent); width: 100%; }
 a { color: var(--accent); }
 .sub { color: var(--sub); font-size: 12.5px; }
+.sub.warn { color: var(--warn-fg); }
 .row { display: flex; gap: 10px; align-items: center; }
+.row[hidden] { display: none; }
 .grow { flex: 1; min-width: 0; }
 header { display: flex; align-items: center; gap: 10px; padding: 16px 20px 8px; flex-wrap: wrap; }
 header h1 { font-size: 26px; font-weight: 600; margin: 0 auto 0 0; }
@@ -273,6 +275,7 @@ html.mica[data-look="win11"] dialog { background: var(--toast); }
         <option value="classic">Classic dark</option></select></label>
       <label class="row"><input type="checkbox" id="sMica"><span>Mica background: your wallpaper's colours softly tint the window, like Windows 11's own apps</span></label>
       <div class="sub" id="sMicaInfo"></div>
+      <div class="row" id="sTransRow" hidden><button id="sColors">Open Windows colour settings</button></div>
     </div>
     <div class="section"><h3>Use it in Discord, OBS or a game</h3>
       <div class="sub">1. Install the free <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>.
@@ -719,9 +722,13 @@ function fillSettings() {
   const win11 = st.look !== "classic";
   $("sLook").value = win11 ? "win11" : "classic";
   $("sMica").checked = !!st.mica; $("sMica").disabled = !(S.mica_supported && PY() && win11);
+  const transOff = S.mica_supported && PY() && win11 && !S.transparency;
   $("sMicaInfo").textContent = !S.mica_supported ? "Mica needs Windows 11." :
     !PY() ? "Mica only works in the app's own window." : !win11 ? "Mica is part of the Windows 11 look." :
-    "Turning Mica on takes full effect after restarting the app. It also needs Windows' Transparency effects (Settings ▸ Personalization ▸ Colors).";
+    transOff ? "⚠ Transparency effects are off in Windows, so Mica shows as a plain colour. Turn on Transparency effects in Windows Settings ▸ Personalization ▸ Colors." :
+    "Mica needs Windows' Transparency effects, which are on. Turning Mica on takes full effect after restarting the app.";
+  $("sMicaInfo").classList.toggle("warn", !!transOff);
+  $("sTransRow").hidden = !(transOff && PY() && PY().open_colors);
   $("sMonVol").value = st.monitor_volume; $("sMicVol").value = st.mic_volume;
   $("sHk").textContent = S.hotkeys;
   $("sStopKey").textContent = st.stop_key ? hotkeyLabel(st.stop_key) : "Set hotkey";
@@ -743,7 +750,11 @@ function fillSettings() {
   $("sFolder").hidden = !(window.pywebview && window.pywebview.api);
 }
 $("sLook").onchange = async (e) => { await api("settings", { look: e.target.value }); await refresh(); fillSettings(); };
-$("sMica").onchange = async (e) => { await api("settings", { mica: e.target.checked }); await refresh(); fillSettings(); };
+$("sMica").onchange = async (e) => {
+  await api("settings", { mica: e.target.checked }); await refresh(); fillSettings();
+  if (e.target.checked && !S.transparency) toast("Turn on Transparency effects in Windows' colour settings to see Mica");
+};
+$("sColors").onclick = () => { if (PY() && PY().open_colors) PY().open_colors(); };
 $("sMonVol").addEventListener("change", (e) => api("settings", { monitor_volume: +e.target.value }));
 $("sMicVol").addEventListener("change", (e) => api("settings", { mic_volume: +e.target.value }));
 $("sRescan").onclick = async () => { $("sDevInfo").textContent = "Looking…"; const d = await devices(true); $("output").dataset.key = ""; $("sDevInfo").textContent = `${d.outputs.length} outputs, ${d.inputs.length} inputs`; refresh(); };
