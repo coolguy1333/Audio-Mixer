@@ -253,6 +253,13 @@ class Shell:
                 """The page saw Windows switch light/dark mode: the title bars follow."""
                 shell.apply_look()
                 return True
+
+            def open_colors(self_):
+                """Windows Settings > Personalization > Colors, where Transparency effects (needed for
+                Mica) is switched on."""
+                if sys.platform == "win32":
+                    os.startfile("ms-settings:colors")   # noqa: S606
+                return True
         return Api()
 
     # ---- the Windows 11 look: title bar colour and Mica, per window

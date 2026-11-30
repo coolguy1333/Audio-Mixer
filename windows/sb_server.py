@@ -75,6 +75,7 @@ class App:
                                                    "mic_volume", "web_sounds", "web_source", "lan", "port",
                                                    "stop_key", "close_to_tray", "look", "mica")},
                 "accent": sb_look.accent(), "mica_supported": sb_look.mica_supported(),
+                "transparency": sb_look.transparency(),
                 "tray": self.tray_ok, "autostart": sb_autostart.enabled(),
                 "autostart_supported": sb_autostart.supported(),
                 "freesound_key_set": bool(c.get("freesound_key")),
