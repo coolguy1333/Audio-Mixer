@@ -15,7 +15,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 pulseaudio-utils gcc
           pipx install ruff
-          /usr/bin/python3 -m pip install --break-system-packages numpy==2.2.6 miniaudio==1.61
+          /usr/bin/python3 -m pip install --break-system-packages numpy==2.2.6 miniaudio==1.61 qrcodegen==1.8.0   # qrcodegen: reference for the QR test only
       - name: Lint (errors only)
         run: ruff check --select F,E9,PLE --line-length 200 .
       - name: Byte-compile

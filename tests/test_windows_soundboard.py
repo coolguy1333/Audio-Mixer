@@ -104,6 +104,44 @@ class Library(Base):
         self.assertTrue(again.problem)
         self.assertTrue(os.path.exists(self.lib.conf_path + ".broken"))
 
+    def test_upload_must_be_an_audio_file_type(self):
+        for name in ("evil.exe", "notes.txt", "noext", "page.html"):
+            with self.assertRaises(self.L.DecodeError):
+                self.lib.add_bytes(wav_bytes(), name)
+        self.assertEqual(self.lib.sounds, [])
+        self.assertIsNotNone(self.lib.add_bytes(wav_bytes(), "Fine.WAV"))
+
+    def test_same_named_uploads_at_once(self):
+        import threading
+        results, errors = [], []
+
+        def up(freq):
+            try:
+                results.append(self.lib.add_bytes(wav_bytes(freq), "clip.wav"))
+            except Exception as e:          # noqa: BLE001 - collected for the assertion below
+                errors.append(e)
+        threads = [threading.Thread(target=up, args=(300 + 40 * i,)) for i in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(len([r for r in results if r]), 6)        # six different sounds, none lost or mixed up
+        self.assertEqual(len({self.L.sha1_file(s["file"]) for s in self.lib.sounds}), 6)
+        self.assertEqual(os.listdir(os.path.join(self.lib.cache, "upload")), [])   # temp files removed
+
+    def test_import_size_is_capped(self):
+        z = os.path.join(self.tmp.name, "bomb.zip")
+        with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zz:
+            zz.writestr("sounds/1-big.wav", b"\0" * (4 << 20))       # compresses to a few KB
+            zz.writestr("soundboard.json", json.dumps({"sounds": [{"id": "1", "name": "Big",
+                                                                    "file": "sounds/1-big.wav"}]}))
+        with unittest.mock.patch.object(self.L, "MAX_IMPORT_BYTES", 1 << 20):
+            with self.assertRaises(self.L.ImportTooLarge):
+                self.lib.import_zip(z)
+        self.assertEqual(self.lib.sounds, [])
+        self.assertEqual(os.listdir(os.path.join(self.lib.cache, "import")), [])
+
     def test_export_import_and_linux_export(self):
         a = self.lib.add_file(self.file("a.wav", wav_bytes(440)))
         self.lib.update(a["id"], start=0.2)
@@ -330,6 +368,22 @@ class Server(Base):
         import time
         time.sleep(0.2)
         self.assertEqual(toggled, [1])
+
+    def test_negative_content_length(self):
+        import socket
+        port = int(self.base.rsplit(":", 1)[1])
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        s.sendall(f"POST /api/settings HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Token: {self.tok}\r\n"
+                  "Content-Type: application/json\r\nContent-Length: -5\r\n\r\n".encode())
+        self.assertIn(b" 400 ", s.recv(200))
+        s.close()
+
+    def test_pairing_qr_code(self):
+        self.assertEqual(self.code("/api/qr"), 404)                  # phone companion off
+        self.lib.cfg["lan"] = True
+        svg = self.call("/api/qr")
+        self.assertTrue(svg.startswith(b"<svg"))
+        self.assertEqual(self.code("/api/qr", token=False), 401)
 
     def test_settings_and_quit(self):
         self.call("/api/settings", {"volume": 999, "monitor_volume": 50})
