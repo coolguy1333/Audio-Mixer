@@ -1692,40 +1692,69 @@ class SettingsPage(Gtk.Box):
         if sys_acc:
             choices.append(("Desktop accent", amx_themes.SYSTEM, sys_acc))
         choices += [(n, h, h) for n, h in amx_themes.ACCENTS]
-        known = {c[1] for c in choices}
-        custom = accent if amx_themes.valid_hex(accent) and accent not in known else None
+        recent = [c.lower() for c in cfg.get("custom_accents", []) if amx_themes.valid_hex(c)]
+        if amx_themes.valid_hex(accent) and accent.lower() not in {c[1] for c in choices} | set(recent):
+            recent.insert(0, accent.lower())
+        choices += [(f"Custom {h}", h, h) for h in recent]
 
         row = Adw.ActionRow(title="Accent colour", subtitle="Sliders, highlights, switches and the deck's lit keys")
         g.add(row)
-        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=14, min_children_per_line=6,
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=18, min_children_per_line=6,
                            column_spacing=2, row_spacing=2, margin_start=12, margin_end=12, margin_bottom=10)
         first = None
 
-        def pick(btn, value):
-            if btn.get_active() and cfg.get("accent") != value:
-                if value is None:
-                    cfg.pop("accent", None)
-                else:
-                    cfg["accent"] = value
-                win.changed()
-                app.apply_theme()
+        def set_accent(value, rebuild=False):
+            if cfg.get("accent") == value:
+                return
+            if value is None:
+                cfg.pop("accent", None)
+            else:
+                cfg["accent"] = value
+                amx_themes.remember_custom(cfg, value)
+            win.changed()
+            app.apply_theme()
+            if rebuild:
+                GLib.idle_add(lambda: (self.rebuild(), False)[1])
 
-        def swatch(label, value, color, active):
-            nonlocal first
+        def pick(btn, value):
+            if btn.get_active():
+                set_accent(value)
+
+        def disc(color=None, ring=False):
             da = Gtk.DrawingArea(content_width=22, content_height=22)
 
-            def draw(_a, cr, w, h, c=color, auto=value in (None, amx_themes.SYSTEM)):
-                r, gg, b = amx_themes.hex_rgb(c)
-                cr.arc(w / 2, h / 2, min(w, h) / 2 - 1, 0, 2 * math.pi)
-                cr.set_source_rgb(r, gg, b)
+            def draw(_a, cr, w, h):
+                cx, cy, r = w / 2, h / 2, min(w, h) / 2 - 1
+                if color is None:              # the custom picker: a colour wheel
+                    n = 36
+                    for i in range(n):
+                        cr.move_to(cx, cy)
+                        cr.arc(cx, cy, r, 2 * math.pi * i / n, 2 * math.pi * (i + 1.05) / n)
+                        cr.close_path()
+                        hue = i / n * 6
+                        x = 1 - abs(hue % 2 - 1)
+                        cr.set_source_rgb(*[(1, x, 0), (x, 1, 0), (0, 1, x), (0, x, 1), (x, 0, 1),
+                                            (1, 0, x)][int(hue) % 6])
+                        cr.fill()
+                    cr.arc(cx, cy, r * 0.42, 0, 2 * math.pi)
+                    cr.set_source_rgb(1, 1, 1)
+                    cr.fill()
+                    return
+                cr.arc(cx, cy, r, 0, 2 * math.pi)
+                cr.set_source_rgb(*amx_themes.hex_rgb(color))
                 cr.fill()
-                if auto:                    # a small ring marks "follows something else"
-                    cr.arc(w / 2, h / 2, min(w, h) / 2 - 6, 0, 2 * math.pi)
-                    cr.set_source_rgba(*amx_themes.hex_rgb(amx_themes.on_color(c)), 0.85)
+                if ring:                         # a small ring marks "follows something else"
+                    cr.arc(cx, cy, r - 5, 0, 2 * math.pi)
+                    cr.set_source_rgba(*amx_themes.hex_rgb(amx_themes.on_color(color)), 0.85)
                     cr.set_line_width(2)
                     cr.stroke()
             da.set_draw_func(draw)
-            b = Gtk.ToggleButton(css_classes=["flat", "circular", "swatch"], tooltip_text=label, child=da, active=active,
+            return da
+
+        def swatch(label, value, color, active):
+            nonlocal first
+            b = Gtk.ToggleButton(css_classes=["flat", "circular", "swatch"], tooltip_text=label, active=active,
+                                 child=disc(color, value in (None, amx_themes.SYSTEM)),
                                  halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
             if first:
                 b.set_group(first)
@@ -1733,32 +1762,68 @@ class SettingsPage(Gtk.Box):
                 first = b
             b.connect("toggled", pick, value)
             flow.append(b)
-            return b
 
+        values = {c[1] for c in choices}
         for label, value, color in choices:
-            swatch(label, value, color, accent == value or (value is None and accent not in known and not custom))
-        if custom:
-            swatch(f"Custom ({custom})", custom, custom, True)
+            swatch(label, value, color, accent == value or (value is None and accent not in values))
 
-        if hasattr(Gtk, "ColorDialogButton"):     # GTK 4.10+
+        # Custom: the colour wheel opens a picker; the hex field takes a code typed or pasted.
+        cur_hex = amx_themes.accent_for(theme, accent, sys_acc)
+        wheel = Gtk.Button(css_classes=["flat", "circular", "swatch"], child=disc(),
+                           tooltip_text="Pick a custom colour…", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+
+        def open_picker(_b):
             rgba = Gdk.RGBA()
-            rgba.parse(custom or amx_themes.accent_for(theme, accent, sys_acc))
-            cb = Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(title="Accent colour", with_alpha=False),
-                                       rgba=rgba, valign=Gtk.Align.CENTER, tooltip_text="Pick any colour")
+            rgba.parse(cur_hex)
+            if hasattr(Gtk, "ColorDialog"):          # GTK 4.10+
+                dlg = Gtk.ColorDialog(title="Accent colour", with_alpha=False)
 
-            def custom_pick(btn, _p):
-                c = btn.get_rgba()
-                hx = amx_themes.rgb_hex((c.red, c.green, c.blue))
-                if hx != cfg.get("accent"):
-                    cfg["accent"] = hx
-                    win.changed()
-                    app.apply_theme()
-                    GLib.idle_add(lambda: (self.rebuild(), False)[1])
-            cb.connect("notify::rgba", custom_pick)
-            row.add_suffix(cb)
+                def done(d, res):
+                    try:
+                        c = d.choose_rgba_finish(res)
+                    except GLib.Error:
+                        return                        # cancelled
+                    set_accent(amx_themes.rgb_hex((c.red, c.green, c.blue)), rebuild=True)
+                dlg.choose_rgba(self.get_root(), rgba, None, done)
+            else:
+                dlg = Gtk.ColorChooserDialog(title="Accent colour", transient_for=self.get_root(),
+                                             modal=True, use_alpha=False, rgba=rgba)
+
+                def resp(d, r):
+                    if r == Gtk.ResponseType.OK:
+                        c = d.get_rgba()
+                        set_accent(amx_themes.rgb_hex((c.red, c.green, c.blue)), rebuild=True)
+                    d.destroy()
+                dlg.connect("response", resp)
+                dlg.present()
+        wheel.connect("clicked", open_picker)
+        flow.append(wheel)
         lb = Adw.PreferencesRow(activatable=False, selectable=False)
         lb.set_child(flow)
         g.add(lb)
+
+        hexrow = Adw.EntryRow(title="Custom colour code (e.g. #ff8800)", show_apply_button=True)
+        if amx_themes.valid_hex(accent):
+            hexrow.set_text(accent.lower())
+
+        def apply_hex(e):
+            hx = amx_themes.parse_hex(e.get_text())
+            if hx:
+                set_accent(hx, rebuild=True)
+            else:
+                win.toast("That isn't a colour code: use #rrggbb, like #ff8800")
+        hexrow.connect("apply", apply_hex)
+        g.add(hexrow)
+        if recent:
+            clr = Gtk.Button(icon_name="edit-clear-all-symbolic", css_classes=["flat"], valign=Gtk.Align.CENTER,
+                             tooltip_text="Forget custom colours")
+
+            def forget(_b):
+                cfg.pop("custom_accents", None)
+                win.changed()
+                self.rebuild()
+            clr.connect("clicked", forget)
+            row.add_suffix(clr)
 
     def rebuild(self):
         _clear(self.body)

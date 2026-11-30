@@ -51,7 +51,7 @@ class Themes(unittest.TestCase):
             self.assertIn(t["family"], th.FAMILIES)
             self.assertTrue(th.theme_label(tid))
             for k, v in t.items():
-                if k.startswith(("bg", "cell", "tile", "view", "sidebar", "accent", "fg")):
+                if k.startswith(("bg", "cell", "tile", "view", "sidebar", "accent", "fg")) and not k.endswith("radius"):
                     self.assertTrue(th.valid_hex(v), f"{tid}.{k}={v}")
 
     def items(self):
@@ -89,6 +89,30 @@ class Themes(unittest.TestCase):
         self.assertEqual(th.resolve(th.AUTO, True, env, "linux"), "breeze-dark")
         self.assertEqual(th.resolve(th.AUTO, False, env, "linux"), "breeze-light")
         self.assertEqual(th.resolve(th.AUTO, False, {}, "linux"), "amx")
+
+    def test_material_is_rounder(self):
+        css, _t, acc = th.render(TEMPLATE, "material-light")
+        self.assertEqual(acc, "#6750a4")
+        self.assertIn(".cell, .mixhead { background: #f3edf7; border-radius: 16px;", css)
+        self.assertIn("border-radius: 999px; }", css)
+        classic, _t, _a = th.render(TEMPLATE)
+        self.assertIn(".cell, .mixhead { background: #2b2b2b; border-radius: 6px;", classic)
+
+    def test_custom_colour_codes(self):
+        self.assertEqual(th.parse_hex(" #FF8800 "), "#ff8800")
+        self.assertEqual(th.parse_hex("f80"), "#ff8800")
+        for bad in ("", None, "#ff880", "orange", "#ff8800;}", "#gg0000"):
+            self.assertIsNone(th.parse_hex(bad))
+
+    def test_recent_custom_colours(self):
+        cfg = {}
+        for c in ("#111111", "#222222", "#111111", "#35aef5", "bad"):
+            th.remember_custom(cfg, c)
+        self.assertEqual(cfg["custom_accents"], ["#111111", "#222222"])   # newest first, no presets/dupes
+        for i in range(10):
+            th.remember_custom(cfg, f"#0000{i:02d}")
+        self.assertEqual(len(cfg["custom_accents"]), th.MAX_RECENT)
+        self.assertEqual(cfg["custom_accents"][0], "#000009")
 
     def test_hex_round_trip(self):
         for c in ("#000000", "#ffffff", "#35aef5"):
