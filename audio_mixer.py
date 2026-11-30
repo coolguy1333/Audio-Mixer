@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import amx_effects as fxm  # noqa: E402
 import amx_extras as ext  # noqa: E402
 import amx_games  # noqa: E402
+import amx_system  # noqa: E402
 
 APP_ID = "io.github.lawsonf.AudioMixer"
 CONF = os.environ.get("AMX_CONFIG") or os.path.join(
@@ -173,14 +174,14 @@ def kwin_unload(name):
     except GLib.Error:
         pass
     try:
-        os.unlink(os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", name + ".js"))
+        os.unlink(os.path.join(amx_system.runtime_dir(), name + ".js"))
     except OSError:
         pass
 
 
 def kwin_script(js, name, keep=False):
     """Run a KWin (KDE Plasma) script. `keep` leaves it loaded (e.g. to keep reacting to signals)."""
-    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", name + ".js")
+    path = os.path.join(amx_system.runtime_dir(), name + ".js")
     try:
         with open(path, "w") as f:
             f.write(js)
@@ -205,7 +206,7 @@ def kwin_script(js, name, keep=False):
 
 def kwin_cleanup_stale():
     """Unload KWin scripts left behind by an earlier run that didn't exit cleanly."""
-    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    run = amx_system.runtime_dir()
     try:
         names = [f[:-3] for f in os.listdir(run) if f.startswith(("amx-flags-", "amx-keepabove-",
                                                                    "amx-aspect-")) and f.endswith(".js")]
@@ -229,6 +230,22 @@ def kwin_window_flags(caption, skip_taskbar=None, keep_above=None):
           "const list = workspace.windowList ? workspace.windowList() : workspace.clientList();\n"
           "for (const w of list) { if (w.caption === want) { %s } }\n" % (json.dumps(caption), " ".join(sets)))
     return kwin_script(js, f"amx-flags-{os.getpid()}-{kwin_window_flags.n}")
+
+
+def window_flags(caption, skip_taskbar=None, keep_above=None):
+    """Keep a window above others / out of the taskbar: through KWin on KDE Plasma, else wmctrl on other
+    X11 desktops. True on success (GTK 4 has no portable way to do this)."""
+    if kwin_window_flags(caption, skip_taskbar, keep_above):
+        return True
+    if not (amx_system.on_x11() and shutil.which("wmctrl")):
+        return False
+    ok = True
+    for cmd in amx_system.wmctrl_commands(caption, skip_taskbar, keep_above):
+        try:
+            ok = subprocess.run(cmd, capture_output=True, timeout=3).returncode == 0 and ok
+        except (OSError, subprocess.TimeoutExpired):
+            ok = False
+    return ok
 
 
 def kwin_keep_above(caption, on):
@@ -1626,7 +1643,7 @@ class ControlServer:
 
     def __init__(self, app):
         self.app = app
-        self.path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "audio-mixer.sock")
+        self.path = os.path.join(amx_system.runtime_dir(), "audio-mixer.sock")
         self.lsock = None
         self.clients = {}   # fileno -> {"sock", "buf", "sub"}
         self._last = None
@@ -1784,6 +1801,19 @@ class ControlServer:
         return (next((x for x in items if x.get("id") == ident), None)
                 or next((x for x in items if x.get("name", "").lower() == ident.lower()), None))
 
+    @staticmethod
+    def _set_param(store, params, msg):
+        """Set an effect parameter from a command, clamped to its range. An error dict, or None."""
+        p = fxm.find_param(params, msg.get("param"))
+        if p is None:
+            names = ", ".join(x["port"] for x in params) or "none"
+            return {"error": f"no parameter {msg.get('param')!r} (it has: {names})"}
+        try:
+            store[p["port"]] = fxm.clamp(p, msg.get("value"))
+        except (TypeError, ValueError):
+            return {"error": "param needs a numeric value"}
+        return None
+
     def _handle(self, c, msg):
         cmd = msg.get("cmd")
         if cmd == "subscribe":
@@ -1873,10 +1903,9 @@ class ControlServer:
                 if "on" in msg:
                     unit["on"] = new_bool(unit["on"], "on")
                 if "param" in msg:
-                    try:
-                        unit["p"][str(msg["param"])] = float(msg["value"])
-                    except (KeyError, TypeError, ValueError):
-                        return {"error": "param needs a numeric value"}
+                    err = self._set_param(unit["p"], fxm.params_of(None, unit["type"]), msg)
+                    if err:
+                        return err
             else:
                 key = str(msg.get("effect") or "").lower()
                 key = {"noise": "denoise", "rnnoise": "denoise", "compressor": "comp", "deesser": "deess",
@@ -1886,10 +1915,9 @@ class ControlServer:
                 if "on" in msg:
                     fx[key]["on"] = new_bool(fx[key]["on"], "on")
                 if "param" in msg:
-                    try:
-                        fx[key][str(msg["param"])] = float(msg["value"])
-                    except (KeyError, TypeError, ValueError):
-                        return {"error": "param needs a numeric value"}
+                    err = self._set_param(fx[key], fxm.params_of(key), msg)
+                    if err:
+                        return err
             win.changed()
             win.schedule("fx", 60, win.apply_fx)
             win.schedule("dialog-fx", 200, win.refresh_fx_widgets)
@@ -3787,14 +3815,14 @@ class MixerWindow(Adw.ApplicationWindow):
 
         def kwin_rules():
             """Keep the window out of the taskbar / pager / Alt+Tab, and apply always-on-top."""
-            kwin_window_flags(win_title, skip_taskbar=True, keep_above=bool(ws.get("on_top")))
+            window_flags(win_title, skip_taskbar=True, keep_above=bool(ws.get("on_top")))
             return False
 
         def set_on_top(on):
             ws["on_top"] = on
             self.changed()
-            if not kwin_window_flags(win_title, skip_taskbar=True, keep_above=on) and on:
-                self.toast("Always on top needs KDE Plasma (KWin)")
+            if not window_flags(win_title, skip_taskbar=True, keep_above=on) and on:
+                self.toast("Always on top needs KDE Plasma, or wmctrl on an X11 desktop")
                 pin.set_active(False)
                 return
             GLib.timeout_add(500, kwin_rules)
@@ -5309,15 +5337,18 @@ class App(Adw.Application):
                 self._wait_win = None
             return True
         if not shutil.which("pactl"):
+            hint = amx_system.install_hint({"arch": "libpulse", "debian": "pulseaudio-utils",
+                                            "fedora": "pulseaudio-utils", "suse": "pulseaudio-utils"})
             title, desc = ("pactl is missing",
-                           "The mixer controls your sound through pactl. Install it (on Arch: "
-                           "sudo pacman -S libpulse), then start the mixer again.")
+                           f"The mixer controls your sound through pactl. Install it:\n{hint}\n"
+                           "then start the mixer again.")
         else:
             title, desc = ("Waiting for the sound server…",
                            "PipeWire (with pipewire-pulse) or PulseAudio isn't answering yet. "
                            "The mixer starts as soon as it does.\n\nIf this doesn't go away, "
-                           "check that pipewire-pulse is installed and running:\n"
-                           "systemctl --user status pipewire-pulse")
+                           "check that the sound server is installed and running:\n"
+                           "systemctl --user status pipewire-pulse   (PipeWire)\n"
+                           "pulseaudio --check -v   (PulseAudio)")
         if not self.start_hidden:
             if not self._wait_win:
                 self._wait_win = Adw.ApplicationWindow(application=self, title="Audio Mixer",
@@ -5458,7 +5489,7 @@ def ctl_main(args):
     except (IndexError, ValueError):
         print(CTL_HELP.format(ctl=ext.ctl_hint()), end="")
         return 2
-    path = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "audio-mixer.sock")
+    path = os.path.join(amx_system.runtime_dir(), "audio-mixer.sock")
     try:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(5)

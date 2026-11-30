@@ -45,12 +45,21 @@ function save(key, value) {
   settings[key] = value;
   ws.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
 }
+// Channel, mix, sound and profile names come from the mixer, and settings from OpenDeck: escape them all,
+// so a name like <img onerror=…> shows as text instead of running in this panel.
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+}
 function opts(list, current, extra) {
   return (extra || []).concat(list).map(([v, t]) =>
-    `<option value="${v}"${v === current ? ' selected' : ''}>${t}</option>`).join('');
+    `<option value="${esc(v)}"${v === current ? ' selected' : ''}>${esc(t)}</option>`).join('');
 }
-function row(label, control) { return `<div class="row"><label>${label}</label>${control}</div>`; }
-function sel(key, html) { return `<select data-key="${key}">${html}</select>`; }
+function row(label, control) { return `<div class="row"><label>${esc(label)}</label>${control}</div>`; }
+function sel(key, html) { return `<select data-key="${esc(key)}">${html}</select>`; }
+function num(key, min, max, value) {
+  const n = Number(value);
+  return `<input type="number" min="${min}" max="${max}" data-key="${esc(key)}" value="${Number.isFinite(n) ? n : ''}">`;
+}
 
 function render() {
   const f = document.getElementById('form');
@@ -95,9 +104,9 @@ function render() {
          settings.mode || 'toggle')));
   }
   if (action === A + 'channel' || action === A + 'mix') {
-    h += row('Step (%)', `<input type="number" min="1" max="50" data-key="step" value="${settings.step || 5}">`);
+    h += row('Step (%)', num('step', 1, 50, settings.step || 5));
     if ((settings.keyMode || 'mute') === 'set')
-      h += row('Set to (%)', `<input type="number" min="0" max="100" data-key="setTo" value="${settings.setTo ?? 50}">`);
+      h += row('Set to (%)', num('setTo', 0, 100, settings.setTo ?? 50));
     h += '<div class="hint">On a dial: turn to change the volume by the step, press to mute.</div>';
   }
   f.innerHTML = h;

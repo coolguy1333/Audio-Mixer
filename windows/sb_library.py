@@ -11,6 +11,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import zipfile
 
@@ -66,6 +67,26 @@ def ffmpeg_path():
 
 class DecodeError(Exception):
     pass
+
+
+class ImportTooLarge(ValueError):
+    pass
+
+
+MAX_IMPORT_BYTES = 2 << 30          # an import may unpack to at most 2 GB in total (a zip bomb stops there)
+
+
+def _copy_capped(src, out, budget):
+    """Copy src to out, counting the bytes actually unpacked (a zip's own size fields can lie) against
+    budget[0]. ValueError once the import would go over MAX_IMPORT_BYTES."""
+    while True:
+        chunk = src.read(1 << 20)
+        if not chunk:
+            return
+        budget[0] -= len(chunk)
+        if budget[0] < 0:
+            raise ImportTooLarge("this backup unpacks to more than 2 GB, so it wasn't imported")
+        out.write(chunk)
 
 
 def decode(path):
@@ -219,11 +240,15 @@ class Library:
             return s
 
     def add_bytes(self, data, filename, name=None, src=None):
+        """Add an uploaded file. Only audio file types are accepted (AUDIO_EXT)."""
+        ext = os.path.splitext(filename)[1].lower()
+        if ext not in AUDIO_EXT:
+            raise DecodeError(f"{ext or 'files without an extension'} isn't an audio file type")
         tmpdir = os.path.join(self.cache, "upload")
         os.makedirs(tmpdir, exist_ok=True)
-        ext = os.path.splitext(filename)[1].lower()
-        tmp = os.path.join(tmpdir, safe_name(os.path.splitext(os.path.basename(filename))[0]) + ext)
-        with open(tmp, "wb") as f:
+        # a unique name: two uploads of files with the same name at once mustn't share a temp file
+        fd, tmp = tempfile.mkstemp(suffix=ext, prefix="up-", dir=tmpdir)
+        with os.fdopen(fd, "wb") as f:
             f.write(data)
         try:
             return self.add_file(tmp, name or os.path.splitext(os.path.basename(filename))[0], src)
@@ -344,17 +369,23 @@ class Library:
         self.skipped = []
         tmpdir = os.path.join(self.cache, "import")
         os.makedirs(tmpdir, exist_ok=True)
+        budget = [MAX_IMPORT_BYTES]          # what's left of the uncompressed total for this import
         with zipfile.ZipFile(path) as z:
-            b = json.loads(z.read("soundboard.json"))
+            info = z.getinfo("soundboard.json")
+            if info.file_size > 1 << 20:
+                raise ImportTooLarge("this backup's soundboard.json is too large")
+            b = json.loads(z.read(info))
             names = set(z.namelist())
             for e in b.get("sounds", []):
                 arc = str(e.get("file", ""))
                 if not arc.startswith("sounds/") or ".." in arc or arc not in names:
                     continue
-                tmp = os.path.join(tmpdir, os.path.basename(arc))
-                with z.open(arc) as src, open(tmp, "wb") as out:
-                    shutil.copyfileobj(src, out)
+                if os.path.splitext(arc)[1].lower() not in AUDIO_EXT:
+                    continue
+                fd, tmp = tempfile.mkstemp(suffix=os.path.splitext(arc)[1].lower(), prefix="imp-", dir=tmpdir)
                 try:
+                    with z.open(arc) as src, os.fdopen(fd, "wb") as out:
+                        _copy_capped(src, out, budget)
                     s = self.add_file(tmp, str(e.get("name") or "Sound"), e.get("src") if isinstance(e.get("src"), str)
                                       else None)
                 except DecodeError:
