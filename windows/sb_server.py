@@ -166,6 +166,8 @@ def make_handler(app):
 
         def _body(self, limit=1 << 20):
             n = int(self.headers.get("Content-Length") or 0)
+            if n < 0:                     # rfile.read(-1) would wait for the client to close the connection
+                raise ValueError("bad Content-Length")
             if n > limit:
                 raise ValueError("too large")
             return self.rfile.read(n) if n else b""
@@ -264,6 +266,8 @@ def make_handler(app):
                     f.write(data)
                 try:
                     n = lib.import_zip(tmp)
+                except sb_library.ImportTooLarge as e:
+                    return self._send(200, {"ok": False, "error": str(e)})
                 except Exception:
                     return self._send(200, {"ok": False, "error": "That file isn't a soundboard export"})
                 finally:
