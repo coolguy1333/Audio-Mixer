@@ -118,6 +118,10 @@ EQ3 = [P("Bass", "Bass", -15, 15, 0, "dB", 1), P("Mid", "Mid", -15, 15, 0, "dB",
        P("Treble", "Treble", -15, 15, 0, "dB", 1)]
 PEQ_TYPES = ["Off", "Bell", "Low shelf", "High shelf", "Low cut", "High cut", "Notch"]
 PEQ_N = 10
+EQ_OUT = P("Output", "Output gain", -24, 24, 0, "dB", 1)
+# one parametric band: key -> its range (the band editor's sliders use the same ones)
+BAND_P = {"type": C("type", "Type", PEQ_TYPES, 1), "freq": P("f", "Frequency", 20, 20000, 1000, "Hz"),
+          "gain": P("g", "Gain", -24, 24, 0, "dB", 1), "q": P("q", "Q (width)", 0.1, 18, 1, "", 2)}
 DEFAULT_BANDS = [{"type": 1, "freq": f, "gain": 0.0, "q": 1.0}
                  for f in (32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)]
 
@@ -238,6 +242,39 @@ RACK = {
 RACK_CATS = ["Dynamics", "Tone and drive", "Modulation", "Pitch and time", "Stereo"]
 
 
+def clamp(p, value):
+    """value as a number inside parameter p's range (whole numbers for choices and toggles).
+    ValueError for anything that isn't a finite number."""
+    v = float(value)
+    if not math.isfinite(v):
+        raise ValueError("not a finite number")
+    v = min(max(v, float(p["lo"])), float(p["hi"]))
+    return float(round(v)) if p.get("kind") in ("choice", "toggle") else v
+
+
+def params_of(key, rack_type=None):
+    """The parameters of a standard effect (by key) or of a Creative Rack unit (by type)."""
+    if rack_type is not None:
+        return RACK[rack_type]["params"]
+    return EQ3 + [EQ_OUT] if key == "eq" else STD[key]["params"]
+
+
+def find_param(params, name):
+    """The parameter called name (any letter case), or None."""
+    n = str(name).lower()
+    return next((p for p in params if p["port"].lower() == n), None)
+
+
+def _clamp_into(d, params):
+    """Keep stored values in range; a value that isn't a number goes back to its default."""
+    for p in params:
+        if p["port"] in d:
+            try:
+                d[p["port"]] = clamp(p, d[p["port"]])
+            except (TypeError, ValueError):
+                d[p["port"]] = float(p["def"])
+
+
 def kind_of(obj):
     """'h' hardware input channel, 'v' app (virtual) channel, 'm' mix."""
     if "outputs" in obj:
@@ -258,15 +295,27 @@ def fx_of(obj):
         m.setdefault("on", False)
         for p in s["params"]:
             m.setdefault(p["port"], p["def"])
+        _clamp_into(m, s["params"])
     eq = fx.get("eq")
     if eq is not None:
         eq.setdefault("mode", "simple")
         for p in EQ3:
             eq.setdefault(p["port"], 0.0)
         eq.setdefault("Output", 0.0)
-        bands = eq.setdefault("bands", [])
+        _clamp_into(eq, EQ3 + [EQ_OUT])
+        bands = eq.get("bands")
+        if not isinstance(bands, list):
+            bands = eq["bands"] = []
+        bands[:] = [b for b in bands if isinstance(b, dict)][:PEQ_N]
         while len(bands) < PEQ_N:
             bands.append(dict(DEFAULT_BANDS[len(bands)]))
+        for i, b in enumerate(bands):
+            for k, p in BAND_P.items():
+                try:
+                    b[k] = clamp(p, b.get(k, DEFAULT_BANDS[i][k]))
+                except (TypeError, ValueError):
+                    b[k] = float(DEFAULT_BANDS[i][k])
+            b["type"] = int(b["type"])
     if kind_of(obj) != "m":
         rack = fx.get("rack")
         if not isinstance(rack, list):
@@ -281,6 +330,7 @@ def fx_of(obj):
             ps = m.setdefault("p", {})
             for p in (d["params"] if d else []):
                 ps.setdefault(p["port"], p["def"])
+            _clamp_into(ps, d["params"] if d else [])
         rack[:] = [m for m in rack if m.get("type") in RACK]
     return fx
 
@@ -927,7 +977,7 @@ def _eq_editor(m, changed):
         sel_row.append(b)
     adv.append(sel_row)
     adv.append(band_box)
-    out_p = P("Output", "Output gain", -24, 24, 0, "dB", 1)
+    out_p = EQ_OUT
 
     def set_out(v):
         m["Output"] = v
@@ -955,9 +1005,7 @@ def _eq_editor(m, changed):
             show_band(i)
         tr.connect("notify::selected", set_type)
         band_box.append(tr)
-        for key, p in (("freq", P("f", "Frequency", 20, 20000, 1000, "Hz")),
-                       ("gain", P("g", "Gain", -24, 24, 0, "dB", 1)),
-                       ("q", P("q", "Q (width)", 0.1, 18, 1, "", 2))):
+        for key, p in (("freq", BAND_P["freq"]), ("gain", BAND_P["gain"]), ("q", BAND_P["q"])):
             if key == "gain" and b["type"] not in (1, 2, 3):
                 continue
 

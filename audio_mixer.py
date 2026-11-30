@@ -1785,6 +1785,19 @@ class ControlServer:
         return (next((x for x in items if x.get("id") == ident), None)
                 or next((x for x in items if x.get("name", "").lower() == ident.lower()), None))
 
+    @staticmethod
+    def _set_param(store, params, msg):
+        """Set an effect parameter from a command, clamped to its range. An error dict, or None."""
+        p = fxm.find_param(params, msg.get("param"))
+        if p is None:
+            names = ", ".join(x["port"] for x in params) or "none"
+            return {"error": f"no parameter {msg.get('param')!r} (it has: {names})"}
+        try:
+            store[p["port"]] = fxm.clamp(p, msg.get("value"))
+        except (TypeError, ValueError):
+            return {"error": "param needs a numeric value"}
+        return None
+
     def _handle(self, c, msg):
         cmd = msg.get("cmd")
         if cmd == "subscribe":
@@ -1874,10 +1887,9 @@ class ControlServer:
                 if "on" in msg:
                     unit["on"] = new_bool(unit["on"], "on")
                 if "param" in msg:
-                    try:
-                        unit["p"][str(msg["param"])] = float(msg["value"])
-                    except (KeyError, TypeError, ValueError):
-                        return {"error": "param needs a numeric value"}
+                    err = self._set_param(unit["p"], fxm.params_of(None, unit["type"]), msg)
+                    if err:
+                        return err
             else:
                 key = str(msg.get("effect") or "").lower()
                 key = {"noise": "denoise", "rnnoise": "denoise", "compressor": "comp", "deesser": "deess",
@@ -1887,10 +1899,9 @@ class ControlServer:
                 if "on" in msg:
                     fx[key]["on"] = new_bool(fx[key]["on"], "on")
                 if "param" in msg:
-                    try:
-                        fx[key][str(msg["param"])] = float(msg["value"])
-                    except (KeyError, TypeError, ValueError):
-                        return {"error": "param needs a numeric value"}
+                    err = self._set_param(fx[key], fxm.params_of(key), msg)
+                    if err:
+                        return err
             win.changed()
             win.schedule("fx", 60, win.apply_fx)
             win.schedule("dialog-fx", 200, win.refresh_fx_widgets)
