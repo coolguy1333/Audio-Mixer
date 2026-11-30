@@ -38,7 +38,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 pulseaudio-utils gcc
-          /usr/bin/python3 -m pip install --break-system-packages numpy==2.2.6 miniaudio==1.61
+          /usr/bin/python3 -m pip install --break-system-packages numpy==2.2.6 miniaudio==1.61 qrcodegen==1.8.0   # qrcodegen: reference for the QR test only
       - name: Unit tests
         run: AMXSB_NO_AUDIO=1 /usr/bin/python3 -m unittest discover -s tests -v
       - name: Build the Linux download
