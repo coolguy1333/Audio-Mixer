@@ -1904,14 +1904,36 @@ class ControlServer:
             return self.state()
         return self.command(msg)
 
+    @staticmethod
+    def _number(v, lo=None, hi=None):
+        """v as a finite float within lo..hi, or None (bools, junk strings, NaN and Infinity)."""
+        if isinstance(v, bool):
+            return None
+        try:
+            f = float(v)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(f) or (lo is not None and f < lo) or (hi is not None and f > hi):
+            return None
+        return f
+
     def command(self, msg):
         """Apply a control command (used by the socket and by the on-screen deck)."""
         cmd = msg.get("cmd")
         win, eng = self.app.win, self.app.eng
         cfg = eng.cfg
 
+        # Check every number before anything changes, so a bad value can't leave half a command
+        # applied in memory (and unsaved).
+        for key, lo, hi in (("vol", 0, 100), ("delta", -1000, 1000), ("pan", -100, 100),
+                            ("pan_delta", -1000, 1000)):
+            if cmd in ("channel", "mix", "output") and key in msg and self._number(msg[key], lo, hi) is None:
+                return {"error": f"{key} needs a number from {lo} to {hi}"}
+        if cmd in ("channel", "mix") and ("pan" in msg or "pan_delta" in msg) and (cmd != "channel" or msg.get("mix")):
+            return {"error": "pan is set per channel"}
+
         def new_vol(cur):
-            v = msg["vol"] if "vol" in msg else cur + msg.get("delta", 0)
+            v = self._number(msg["vol"]) if "vol" in msg else cur + self._number(msg.get("delta", 0))
             return max(0, min(100, round(v)))
 
         def new_bool(cur, key):
@@ -1941,12 +1963,7 @@ class ControlServer:
             if "mute" in msg:
                 tgt["mute"] = new_bool(tgt["mute"], "mute")
             if "pan" in msg or "pan_delta" in msg:
-                if cmd != "channel" or msg.get("mix"):
-                    return {"error": "pan is set per channel"}
-                try:
-                    v = float(msg["pan"]) if "pan" in msg else tgt.get("pan", 0) + float(msg["pan_delta"])
-                except (TypeError, ValueError):
-                    return {"error": "pan needs a number from -100 (left) to 100 (right)"}
+                v = self._number(msg["pan"]) if "pan" in msg else tgt.get("pan", 0) + self._number(msg["pan_delta"])
                 tgt["pan"] = max(-100, min(100, round(v)))
         elif cmd == "system":
             cfg["system_default"] = new_bool(cfg.get("system_default", True), "enable")

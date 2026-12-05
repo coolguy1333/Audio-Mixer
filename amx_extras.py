@@ -1389,11 +1389,11 @@ PAIR_PAGE = ("<!doctype html><meta charset=utf-8><meta name=viewport content='wi
 
 
 def companion_cfg(cfg):
-    """cfg["companion"] with every setting filled in: port 8787, LAN access on (as before), a pairing key."""
+    """cfg["companion"] with every setting filled in: port 8787, LAN access off (plain HTTP), a pairing key."""
     cc = cfg.setdefault("companion", {})
     cc.setdefault("port", 8787)
     cc.setdefault("autostart", False)
-    cc.setdefault("lan", True)
+    cc.setdefault("lan", False)
     if not isinstance(cc.get("token"), str) or len(cc["token"]) < 16:
         cc["token"] = secrets.token_urlsafe(16)
     return cc
@@ -1437,7 +1437,7 @@ class Companion:
         if self.httpd:
             return True
         comp = self
-        lan = bool(self.cfg().get("lan", True))
+        lan = bool(self.cfg().get("lan", False))
 
         class H(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -1606,7 +1606,7 @@ class Companion:
         """Links that open the companion with this computer's pairing key, best first."""
         cc = self.cfg()
         t = cc["token"]
-        if not cc.get("lan", True):
+        if not cc.get("lan", False):
             return [f"http://127.0.0.1:{port}/?t={t}"]
         return ([f"http://{ip}:{port}/?t={t}" for ip in amx_system.lan_ips()] +
                 [f"http://{socket.gethostname()}.local:{port}/?t={t}"])
@@ -2052,8 +2052,9 @@ class SettingsPage(Gtk.Box):
         on.connect("notify::active", toggle)
         g.add(on)
         lan = Adw.SwitchRow(title="Allow phones on my network",
-                            subtitle="Off: only this computer can open it (http://127.0.0.1)",
-                            active=bool(cc.get("lan", True)))
+                            subtitle="Unencrypted (plain HTTP): anyone on the network who sees the link "
+                                     "can use it. Off: only this computer can open it (http://127.0.0.1)",
+                            active=bool(cc.get("lan", False)))
 
         def set_lan(r, _p):
             cc["lan"] = r.get_active()
