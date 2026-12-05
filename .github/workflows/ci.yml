@@ -14,15 +14,20 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    # Homelab runner (CT 220 on HELP) for our own branches; PRs from forks run on GitHub's runner so
+    # outside code never runs in the homelab.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || fromJSON('["self-hosted","homelab"]') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-yaml pulseaudio-utils gcc
-          pipx install ruff
+          # The homelab runner has these packages preinstalled (and no sudo).
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-yaml pulseaudio-utils gcc
+          fi
+          pipx install --force ruff
           /usr/bin/python3 -m pip install --break-system-packages numpy==2.2.6 miniaudio==1.61 qrcodegen==1.8.0   # qrcodegen: reference for the QR test only
       - name: Lint (errors only)
         run: ruff check --select F,E9,PLE --line-length 200 .
