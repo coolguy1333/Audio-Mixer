@@ -179,6 +179,21 @@ class Library(Base):
         self.assertEqual(self.lib.import_zip(lz), 1)
         self.assertEqual(self.lib.sound("Horn")["vol"], 80)
 
+    def test_import_skips_bad_entries(self):
+        z = os.path.join(self.tmp.name, "bad.zip")
+        sounds = [{"name": f"S{i}", "file": f"sounds/{i}.wav"} for i in range(5)]
+        sounds[1]["start"] = "junk"
+        sounds[2]["vol"] = float("nan")
+        sounds[3]["end"] = [1]
+        with zipfile.ZipFile(z, "w") as zz:
+            for i in range(5):
+                zz.writestr(f"sounds/{i}.wav", wav_bytes(300 + 100 * i))
+            zz.writestr("soundboard.json", json.dumps({"sounds": sounds + ["junk"]}))
+        skipped = []
+        self.assertEqual(self.lib.import_zip(z, skipped), 2)
+        self.assertEqual(skipped, ["S1", "S2", "S3"])
+        self.assertEqual(sorted(s["name"] for s in self.lib.sounds), ["S0", "S4"])
+
 
 class Hotkeys(unittest.TestCase):
     def test_format(self):

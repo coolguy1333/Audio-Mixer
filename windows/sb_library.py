@@ -5,6 +5,7 @@ set AMXSB_HOME to use another folder (tests do).
 """
 import hashlib
 import json
+import math
 import os
 import random
 import secrets
@@ -218,13 +219,15 @@ class Library:
     def has_src(self, url):
         return any(s.get("src") == url for s in self.sounds)
 
-    def add_file(self, path, name=None, src=None):
+    def add_file(self, path, name=None, src=None, skipped=None):
         """Copy one file onto the board. Returns the new sound, or None when that audio is already there
-        (its name goes to self.skipped). Raises DecodeError when it isn't playable audio."""
+        (its name goes to `skipped`, a list of the caller's own, or self.skipped without one).
+        Raises DecodeError when it isn't playable audio."""
         with self.lock:
             dig = sha1_file(path)
             if dig in {self.digest(s) for s in self.sounds} or (src and self.has_src(src)):
-                self.skipped.append(name or os.path.splitext(os.path.basename(path))[0])
+                (self.skipped if skipped is None else skipped).append(
+                    name or os.path.splitext(os.path.basename(path))[0])
                 return None
             pcm = decode(path)                       # refuse files we can't play before copying them
             if len(pcm) > MAX_SECONDS * RATE:
@@ -247,7 +250,7 @@ class Library:
             self.save()
             return s
 
-    def add_bytes(self, data, filename, name=None, src=None):
+    def add_bytes(self, data, filename, name=None, src=None, skipped=None):
         """Add an uploaded file. Only audio file types are accepted (AUDIO_EXT)."""
         ext = os.path.splitext(filename)[1].lower()
         if ext not in AUDIO_EXT:
@@ -259,7 +262,7 @@ class Library:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         try:
-            return self.add_file(tmp, name or os.path.splitext(os.path.basename(filename))[0], src)
+            return self.add_file(tmp, name or os.path.splitext(os.path.basename(filename))[0], src, skipped)
         finally:
             try:
                 os.unlink(tmp)
@@ -371,10 +374,12 @@ class Library:
                     b["sounds"].append(e)
                 z.writestr("soundboard.json", json.dumps(b, indent=2))
 
-    def import_zip(self, path):
-        """Add the sounds of an export (this app's or the Linux mixer's). Returns how many were added."""
+    def import_zip(self, path, skipped=None):
+        """Add the sounds of an export (this app's or the Linux mixer's). Returns how many were added.
+        Sounds already on the board and entries with bad settings go to `skipped` (or self.skipped)."""
         n = 0
-        self.skipped = []
+        if skipped is None:
+            skipped = self.skipped = []
         tmpdir = os.path.join(self.cache, "import")
         os.makedirs(tmpdir, exist_ok=True)
         budget = [MAX_IMPORT_BYTES]          # what's left of the uncompressed total for this import
@@ -385,23 +390,34 @@ class Library:
             b = json.loads(z.read(info))
             names = set(z.namelist())
             for e in b.get("sounds", []):
+                if not isinstance(e, dict):
+                    continue
                 arc = str(e.get("file", ""))
                 if not arc.startswith("sounds/") or ".." in arc or arc not in names:
                     continue
                 if os.path.splitext(arc)[1].lower() not in AUDIO_EXT:
                     continue
+                name = str(e.get("name") or "Sound")
+                try:                                 # one bad entry is skipped, not the whole import
+                    vol = int(e.get("vol", 100))
+                    start = float(e.get("start") or 0)
+                    end = None if e.get("end") is None else float(e["end"])
+                    if not all(math.isfinite(x) for x in (start, 0.0 if end is None else end)):
+                        raise ValueError("not a finite number")
+                except (TypeError, ValueError, OverflowError):
+                    skipped.append(name)
+                    continue
                 fd, tmp = tempfile.mkstemp(suffix=os.path.splitext(arc)[1].lower(), prefix="imp-", dir=tmpdir)
                 try:
                     with z.open(arc) as src, os.fdopen(fd, "wb") as out:
                         _copy_capped(src, out, budget)
-                    s = self.add_file(tmp, str(e.get("name") or "Sound"), e.get("src") if isinstance(e.get("src"), str)
-                                      else None)
+                    s = self.add_file(tmp, name, e.get("src") if isinstance(e.get("src"), str) else None, skipped)
                 except DecodeError:
                     s = None
                 finally:
                     os.unlink(tmp)
                 if s:
-                    self.update(s["id"], start=e.get("start") or 0, end=e.get("end"), vol=e.get("vol", 100))
+                    self.update(s["id"], start=start, end=end, vol=vol)
                     if e.get("hotkey") and isinstance(e["hotkey"], str):
                         self.update(s["id"], hotkey=e["hotkey"])
                     n += 1
