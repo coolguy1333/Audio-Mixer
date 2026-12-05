@@ -12,6 +12,9 @@ on:
   push:
     branches: ["main"]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     # Homelab runner (CT 220 on HELP) for our own branches; PRs from forks run on GitHub's runner so
@@ -19,7 +22,7 @@ jobs:
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || fromJSON('["self-hosted","homelab"]') }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install tools
         run: |
           # The homelab runner has these packages preinstalled (and no sudo).
