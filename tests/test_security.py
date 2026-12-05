@@ -6,9 +6,11 @@
 - the phone companion: pairing key, Host check, JSON only, bind address
 - the soundboard's backup import (size cap, only audio files)
 - the OpenDeck property inspector escapes names
+- control commands check their numbers first; public-only downloads (no LAN / loopback links)
     python3 -m unittest discover -s tests
 """
 import http.client
+import http.server
 import importlib.util
 import json
 import os
@@ -27,6 +29,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import amx_qr  # noqa: E402
+import amx_sounds  # noqa: E402
 import amx_system  # noqa: E402
 
 
@@ -385,6 +388,76 @@ class BackupImport(unittest.TestCase):
         self.assertEqual(self.board.import_zip(path), 1)
         s = self.board.board["sounds"][0]
         self.assertEqual((s["name"], s["vol"], s["start"], s["end"]), ("A", 200, 0.0, None))
+
+
+# --------------------------------------------------------------------------- public-only downloads (SSRF)
+class _Redirect(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path == "/go":                         # hop to the same server under a name that is checked
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{self.server.server_address[1]}/a.mp3")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/mpeg")
+        self.send_header("Content-Length", "12")
+        self.end_headers()
+        self.wfile.write(b"ID3fakeaudio")
+
+
+class PublicOnlyDownloads(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Redirect)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        p = mock.patch.object(amx_sounds, "CACHE", self.tmp)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def resolves_to(self, *ips):
+        return mock.patch.object(amx_sounds.socket, "getaddrinfo", lambda h, port, **kw: [
+            (socket.AF_INET6 if ":" in ip else socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))
+            for ip in ips])
+
+    def test_local_addresses_refused(self):
+        for ips in (("127.0.0.1",), ("192.168.0.10",), ("10.1.2.3",), ("169.254.169.254",), ("::1",),
+                    ("fe80::1",), ("::ffff:127.0.0.1",), ("100.100.1.1",), ("93.184.216.34", "192.168.0.1")):
+            with self.resolves_to(*ips), self.assertRaises(amx_sounds.SourceError, msg=ips):
+                amx_sounds.check_public_url("http://name.example/a.mp3")
+        with self.resolves_to("93.184.216.34"):
+            amx_sounds.check_public_url("https://name.example/a.mp3")
+        for bad in ("file:///etc/passwd", "ftp://x.example/a.mp3", "http:///a.mp3"):
+            with self.assertRaises(amx_sounds.SourceError):
+                amx_sounds.check_public_url(bad)
+
+    def test_fetch_and_links(self):
+        self.assertTrue(amx_sounds.fetch(self.base + "/a.mp3"))          # the desktop app may use the LAN
+        for call in (lambda: amx_sounds.fetch(self.base + "/b.mp3", public_only=True),
+                     lambda: amx_sounds.fetch("ytdlp:" + self.base + "/v", public_only=True),
+                     lambda: amx_sounds.resolve_link(self.base + "/page", 1, {"public_only": True})):
+            with self.assertRaises(amx_sounds.SourceError):
+                call()
+
+    def test_redirects_are_checked(self):
+        real = amx_sounds._public_addrs
+        allow = lambda host, port: [host] if host == "127.0.0.1" else real(host, port)   # noqa: E731
+        with mock.patch.object(amx_sounds, "_public_addrs", allow):
+            self.assertTrue(amx_sounds.fetch(self.base + "/a.mp3", public_only=True))   # the first hop works
+            with self.assertRaises(amx_sounds.SourceError):
+                amx_sounds.fetch(self.base + "/go", public_only=True)
 
 
 # --------------------------------------------------------------------------- OpenDeck property inspector

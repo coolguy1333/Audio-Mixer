@@ -6,10 +6,13 @@ A SourceError carries a message meant for the user as is (missing key, nothing f
 """
 import hashlib
 import html
+import http.client
+import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import urllib.error
 import urllib.parse
@@ -36,15 +39,88 @@ def safe_name(name):
     return n[:60] or "sound"
 
 
-def _open(url, ua=UA_API):
+# ---- public-only downloads: for requests made on behalf of someone else (the Windows soundboard's web
+# page), so a link can't be used to reach this computer, the LAN or link-local addresses (SSRF).
+LOCAL_ADDRESS = "That link points to this computer or a local network, which isn't allowed here."
+
+
+def _public_addrs(host, port):
+    """Every address `host` resolves to, or SourceError if any of them isn't a public one."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError) as e:
+        raise urllib.error.URLError(e) from None
+    out = []
+    for fam, _t, _p, _c, sa in infos:
+        ip = ipaddress.ip_address(sa[0].split("%", 1)[0])
+        mapped = getattr(ip, "ipv4_mapped", None) or getattr(ip, "sixtofour", None)
+        if not ip.is_global or ip.is_multicast or (mapped and not mapped.is_global):
+            raise SourceError(LOCAL_ADDRESS)
+        out.append(sa[0])
+    if not out:
+        raise SourceError(LOCAL_ADDRESS)
+    return out
+
+
+def check_public_url(url):
+    """SourceError unless url is http(s) and its host resolves only to public addresses."""
+    u = urllib.parse.urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise SourceError("Only http(s) links are supported.")
+    _public_addrs(u.hostname, u.port or (443 if u.scheme == "https" else 80))
+
+
+def _connect_public(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None, *a, **kw):
+    """socket.create_connection that connects only to the address it checked (no DNS rebinding)."""
+    host, port = address[:2]
+    err = None
+    for ip in _public_addrs(host, port):
+        try:
+            return socket.create_connection((ip, port), timeout, source_address)
+        except OSError as e:
+            err = e
+    raise err
+
+
+class _PublicHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._create_connection = _connect_public
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):      # TLS still checks the real host name
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._create_connection = _connect_public
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PublicHTTPConnection, req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PublicHTTPSConnection, req, context=self._context)
+
+
+# No proxies (the proxy would make the connection), every connection, redirects included, is checked.
+_public_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _PublicHTTPHandler,
+                                             _PublicHTTPSHandler)
+
+
+def _open(url, ua=UA_API, public_only=False):
     if not re.match(r"https?://", url):
         raise SourceError("Only http(s) links are supported.")
     req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept-Language": "en"})
+    if public_only:
+        check_public_url(url)
+        return _public_opener.open(req, timeout=20)
     return urllib.request.urlopen(req, timeout=20)
 
 
-def http_get(url, limit=4 << 20, ua=UA_API):
-    with _open(url, ua) as r:
+def http_get(url, limit=4 << 20, ua=UA_API, public_only=False):
+    with _open(url, ua, public_only) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
         raise SourceError("That file is too large.")
@@ -246,13 +322,16 @@ def resolve_link(q, page, cfg=None):
     url = q.strip()
     if not re.match(r"https?://", url):
         raise SourceError("That isn't a link: it should start with https://")
+    public_only = bool((cfg or {}).get("public_only"))
+    if public_only:
+        check_public_url(url)                # before yt-dlp could be handed the link below
     host = urllib.parse.urlparse(url).netloc
     if os.path.splitext(urllib.parse.urlparse(url).path)[1].lower() in AUDIO_EXT:
         name = os.path.splitext(os.path.basename(urllib.parse.unquote(urllib.parse.urlparse(url).path)))[0]
         return [{"name": name or "Sound", "url": url, "info": host}], False
     ctype, doc = "", ""
     try:
-        with _open(url, UA_WEB) as r:
+        with _open(url, UA_WEB, public_only) as r:
             ctype = r.headers.get_content_type() or ""
             if ctype.startswith("text/html"):
                 doc = r.read(3 << 20).decode("utf-8", "replace")
@@ -283,8 +362,11 @@ SOURCES = [
 
 
 # --------------------------------------------------------------------------- download
-def fetch(url):
-    """Download a clip once into CACHE and return the local path. "ytdlp:<page>" takes the audio with yt-dlp."""
+def fetch(url, public_only=False):
+    """Download a clip once into CACHE and return the local path. "ytdlp:<page>" takes the audio with yt-dlp.
+    public_only: refuse links to this computer, the LAN and link-local addresses (redirects included)."""
+    if public_only:
+        check_public_url(url[6:] if url.startswith("ytdlp:") else url)
     os.makedirs(CACHE, exist_ok=True)
     stem = os.path.join(CACHE, hashlib.sha1(url.encode()).hexdigest()[:20])
     if url.startswith("ytdlp:"):
@@ -313,7 +395,7 @@ def fetch(url):
     ext = os.path.splitext(urllib.parse.urlparse(url).path)[1].lower()
     path = stem + (ext if ext in AUDIO_EXT else ".mp3")
     if not os.path.exists(path):
-        data = http_get(url, MAX_BYTES, ua=UA_WEB if "myinstants.com" in url else UA_API)
+        data = http_get(url, MAX_BYTES, ua=UA_WEB if "myinstants.com" in url else UA_API, public_only=public_only)
         if data[:15].lstrip().lower().startswith((b"<!doctype", b"<html")):
             raise SourceError("That link is a web page, not a sound.")
         with open(path + ".tmp", "wb") as f:
