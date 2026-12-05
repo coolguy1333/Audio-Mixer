@@ -58,7 +58,7 @@ Downloads are cached in `~/.cache/audio-mixer/web/` (safe to delete). Freesound,
 
 ### Web Companion
 
-**Settings ▸ Web Companion** serves the mixer to any phone or tablet on your network (port 8787 by default) as a mixing console:
+**Settings ▸ Web Companion** serves the mixer to any phone or tablet on your network (port 8787 by default; turn on **Allow phones on my network** first) as a mixing console:
 - a channel strip per channel, with insert slots that light up for active effects (tap **FX** to switch any effect or rack unit), DUCK, a pan pot (drag sideways, double-tap to center), an LED meter with peak hold, a long-throw fader with a dB scale and readout (double-tap for 0 dB), MUTE and a color-coded name strip
 - layer buttons along the top flip the faders between the channel masters and each mix's sends, the way an aux layer works on a desk; in a mix layer each strip has SEND ON/OFF
 - a master section on the right with each mix's master fader, or, inside a mix layer, that mix's master plus a fader and mute for every output device
@@ -66,7 +66,7 @@ Downloads are cached in `~/.cache/audio-mixer/web/` (safe to delete). Freesound,
 
 Changes appear both ways within a frame or two. The page is `web/companion.html`. It is off by default and can start with the mixer.
 
-**Pairing:** scan the QR code in **Settings ▸ Web Companion** with the phone's camera, or open the link shown under it. The link carries a key, and the server answers nothing without it, so only devices you pair can use the mixer. Phones paired before this needs one new scan. **Make new key** unpairs every phone. **Allow phones on my network** (on by default) can be turned off to serve only this computer (127.0.0.1). Anyone who has the link can still change your mixer, so leave the server off on networks you don't control.
+**Pairing:** scan the QR code in **Settings ▸ Web Companion** with the phone's camera, or open the link shown under it. The link carries a key, and the server answers nothing without it, so only devices you pair can use the mixer. Phones paired before this needs one new scan. **Make new key** unpairs every phone. **Allow phones on my network** (off by default, so only this computer (127.0.0.1) can open it) lets phones on your network in; that traffic is plain HTTP, unencrypted, with the key in the link. Anyone who has the link can still change your mixer, so leave the server off on networks you don't control.
 
 ### Profiles
 
