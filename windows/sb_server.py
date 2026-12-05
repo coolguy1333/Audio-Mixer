@@ -280,26 +280,27 @@ def make_handler(app):
             if p == "upload":                            # raw file body; name in X-Filename
                 name = urllib.parse.unquote(self.headers.get("X-Filename") or "sound.mp3")
                 data = self._body(MAX_UPLOAD)
-                lib.skipped = []
+                skipped = []
                 try:
-                    s = lib.add_bytes(data, os.path.basename(name))
+                    s = lib.add_bytes(data, os.path.basename(name), skipped=skipped)
                 except sb_library.DecodeError as e:
                     return self._send(200, {"ok": False, "error": f"{os.path.basename(name)}: {e}"})
-                return self._send(200, {"ok": True, "sound": s and s["id"], "skipped": lib.skipped})
+                return self._send(200, {"ok": True, "sound": s and s["id"], "skipped": skipped})
             if p == "import":
                 data = self._body(MAX_UPLOAD * 5)
                 fd, tmp = tempfile.mkstemp(suffix=".zip")
                 with os.fdopen(fd, "wb") as f:
                     f.write(data)
+                skipped = []
                 try:
-                    n = lib.import_zip(tmp)
+                    n = lib.import_zip(tmp, skipped)
                 except sb_library.ImportTooLarge as e:
                     return self._send(200, {"ok": False, "error": str(e)})
                 except Exception:
                     return self._send(200, {"ok": False, "error": "That file isn't a soundboard export"})
                 finally:
                     os.unlink(tmp)
-                return self._send(200, {"ok": True, "added": n, "skipped": len(lib.skipped)})
+                return self._send(200, {"ok": True, "added": n, "skipped": len(skipped)})
             d = self._json()
             if p == "settings":
                 app.settings(d)
@@ -342,7 +343,8 @@ def make_handler(app):
                     idx = max(0, min(len(snd.SOURCES) - 1, int(d.get("source", 0))))
                     try:
                         res, more = snd.SOURCES[idx][1](str(d.get("q", "")).strip(), max(1, int(d.get("page", 1))),
-                                                        {"freesound_key": lib.cfg.get("freesound_key")})
+                                                        {"freesound_key": lib.cfg.get("freesound_key"),
+                                                         "public_only": True})
                     except Exception as e:
                         return self._send(200, {"ok": False, "error": snd.friendly_error(e)})
                     for r in res:
@@ -351,7 +353,7 @@ def make_handler(app):
                 url = str(d.get("url", ""))
                 if p == "web/preview":
                     try:
-                        path = snd.fetch(url)
+                        path = snd.fetch(url, public_only=True)
                         data = sb_library.decode(path)
                     except Exception as e:
                         return self._send(200, {"ok": False, "error": snd.friendly_error(e)})
@@ -361,9 +363,8 @@ def make_handler(app):
                     if lib.has_src(url):
                         return self._send(200, {"ok": True, "added": False, "already": True})
                     try:
-                        path = snd.fetch(url)
-                        lib.skipped = []
-                        s = lib.add_file(path, str(d.get("name") or "Sound")[:40], url)
+                        path = snd.fetch(url, public_only=True)
+                        s = lib.add_file(path, str(d.get("name") or "Sound")[:40], url, skipped=[])
                     except Exception as e:
                         return self._send(200, {"ok": False, "error": snd.friendly_error(e)})
                     return self._send(200, {"ok": True, "added": bool(s), "already": not s})
