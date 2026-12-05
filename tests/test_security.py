@@ -372,6 +372,11 @@ class BackupImport(unittest.TestCase):
             z.writestr("soundboard.json", json.dumps({"sounds": sounds}))
         return path
 
+    def test_companion_lan_is_off_by_default(self):
+        cc = self.ext.companion_cfg({})
+        self.assertFalse(cc["lan"])
+        self.assertTrue(self.ext.companion_cfg({"companion": {"lan": True}})["lan"])     # a choice is kept
+
     def test_zip_bomb_stops(self):
         path = self.zip({"sounds/1-big.wav": b"\0" * (4 << 20)},
                         [{"id": "1", "name": "Big", "file": "sounds/1-big.wav"}])
