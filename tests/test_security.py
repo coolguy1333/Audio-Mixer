@@ -229,6 +229,27 @@ class EffectParams(unittest.TestCase):
         self.assertIn("numeric", set_param(store, params, {"param": "Release", "value": "nan"})["error"])
         self.assertEqual(store, {"Ceiling": 0.0})
 
+    def test_bad_numbers_change_nothing(self):
+        import audio_mixer
+        ch = {"id": "c1", "name": "Mic", "vol": 50, "mute": False, "pan": 0}
+        cfg = {"channels": [ch], "mixes": []}
+        win = mock.Mock()
+        app = types.SimpleNamespace(win=win, eng=types.SimpleNamespace(cfg=cfg, chan=lambda c: None,
+                                                                  apply_levels=None))
+        srv = object.__new__(audio_mixer.ControlServer)
+        srv.app = app
+        for bad in ({"vol": "loud"}, {"vol": float("nan")}, {"vol": float("inf")}, {"vol": 150},
+                    {"vol": True}, {"delta": float("-inf")}, {"pan": "left"}, {"pan": float("nan")},
+                    {"pan": 1e400}, {"pan_delta": float("inf")}):
+            r = srv.command({"cmd": "channel", "id": "c1", "mute": True, **bad})
+            self.assertIn("error", r, bad)
+            self.assertEqual(ch, {"id": "c1", "name": "Mic", "vol": 50, "mute": False, "pan": 0}, bad)
+        win.changed.assert_not_called()
+        self.assertEqual(srv.command({"cmd": "channel", "id": "c1", "vol": 70.4, "pan": -20}), {"ok": True})
+        self.assertEqual((ch["vol"], ch["pan"]), (70, -20))
+        self.assertEqual(srv.command({"cmd": "channel", "id": "c1", "delta": 500}), {"ok": True})
+        self.assertEqual(ch["vol"], 100)
+
 
 # --------------------------------------------------------------------------- phone companion
 @unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
