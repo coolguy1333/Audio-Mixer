@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.2](https://github.com/coolguy1333/Audio-Mixer/compare/v1.6.1...v1.6.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* check control command numbers before changing anything ([dc727ca](https://github.com/coolguy1333/Audio-Mixer/commit/dc727ca38b355e97e58dd871cf3238a6cb1cab4e))
+* refuse local network links for the Windows soundboard's online sounds ([f9bca6f](https://github.com/coolguy1333/Audio-Mixer/commit/f9bca6f5f10cc347601f69154ea7188846f8c3ad))
+* review findings (control numbers, backup import, LAN default, SSRF) and CI pinning ([af40064](https://github.com/coolguy1333/Audio-Mixer/commit/af400646ad07304a0aaea74372f71e140db32af2))
+* web companion serves only this computer until LAN access is turned on ([0008c29](https://github.com/coolguy1333/Audio-Mixer/commit/0008c293423cbb67a4411563d23d50147c071b64))
+* **windows:** skip bad backup entries and keep skipped lists per request ([ec90e6f](https://github.com/coolguy1333/Audio-Mixer/commit/ec90e6f1036d9937cda7bf0b822b0bb699b02ae0))
+
 ## [1.6.1](https://github.com/coolguy1333/Audio-Mixer/compare/v1.6.0...v1.6.1) (2026-11-30)
 
 
