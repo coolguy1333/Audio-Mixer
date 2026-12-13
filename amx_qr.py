@@ -1,7 +1,7 @@
 """A small QR code encoder (ISO/IEC 18004): byte mode, error correction level L or M, versions 1-10, which
-holds up to 213 bytes at M. Enough for the companion's pairing link; no dependency.
+holds up to 213 bytes at M. Enough for the Windows soundboard's phone pairing link; no dependency.
 
-    qr = encode("http://192.168.1.5:8787/?t=…")      # -> list of rows of bools (True = dark), no quiet zone
+    qr = encode("http://192.168.1.5:8788/?t=…")      # -> list of rows of bools (True = dark), no quiet zone
 """
 
 # error correction codewords per block, and number of blocks, for versions 1..10 (index 0 unused)
