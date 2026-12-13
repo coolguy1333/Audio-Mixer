@@ -1,11 +1,8 @@
-"""Small system helpers that need no GTK, so the tests can import them: the per-user runtime folder, this
-computer's LAN addresses, the Host-header check for the local web servers, and install hints per distro."""
-import ipaddress
+"""Small system helpers that need no GTK, so the tests can import them: the per-user runtime folder, window
+flags without KWin, and install hints per distro."""
 import os
 import re
-import socket
 import stat
-import subprocess
 import tempfile
 
 
@@ -38,62 +35,6 @@ def runtime_dir():
     return (_private_dir(os.path.join(tempfile.gettempdir(), f"audio-mixer-{os.getuid()}"))
             or _private_dir(os.path.join(os.path.expanduser("~"), ".cache", "audio-mixer", "run"))
             or tempfile.mkdtemp(prefix="audio-mixer-"))
-
-
-# --------------------------------------------------------------------------- network
-def lan_ips():
-    """This computer's IPv4 addresses other than loopback, best guess first."""
-    ips = []
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("192.0.2.1", 9))            # no packet is sent; this only picks the outgoing interface
-        ips.append(s.getsockname()[0])
-        s.close()
-    except OSError:
-        pass
-    try:                                      # every interface (iproute2; skipped where it's missing)
-        r = subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True, text=True, timeout=2)
-        for line in r.stdout.splitlines():
-            parts = line.split()
-            if len(parts) >= 4 and parts[1] != "lo":
-                ips.append(parts[3].split("/")[0])
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ips.append(info[4][0])
-    except OSError:
-        pass
-    return [ip for ip in dict.fromkeys(ips) if not ip.startswith("127.")]
-
-
-def host_ok(host_header, lan, names=()):
-    """Whether a request's Host header names this computer. Loopback always; with LAN access on, also a
-    private or link-local IP address, and the names in `names` (e.g. the hostname and hostname.local).
-    Any other name is refused: a web page could otherwise point its own domain at this computer
-    (DNS rebinding) and drive the server from the browser."""
-    h = (host_header or "").strip().lower()
-    if h.startswith("["):                     # [::1]:8787
-        h = h[1:].split("]", 1)[0]
-    elif h.count(":") == 1:
-        h = h.rsplit(":", 1)[0]
-    if h in ("localhost", "127.0.0.1", "::1"):
-        return True
-    if not lan:
-        return False
-    if h in {n.lower() for n in names if n}:
-        return True
-    try:
-        ip = ipaddress.ip_address(h)
-    except ValueError:
-        return False
-    return ip.is_private or ip.is_link_local or ip.is_loopback
-
-
-def this_host_names():
-    """The names a phone may use for this computer: its hostname, and hostname.local (mDNS)."""
-    n = socket.gethostname()
-    return (n, f"{n}.local") if n else ()
 
 
 # --------------------------------------------------------------------------- window flags without KWin
