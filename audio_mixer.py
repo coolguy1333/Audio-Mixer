@@ -540,7 +540,6 @@ class Engine:
         self.fx = fxm.FxHost()
         self.fx_src = {}      # fid -> source name of a running effect chain
         self.games = amx_games.Detector()      # auto-routes games to a channel with auto_games on
-        self.instruments = ext.Instruments()   # FluidSynth per channel with a MIDI instrument
 
     def cleanup_stale(self):
         # the json listing has no module ids, so use the short format: "<id>\t<name>\t<args>"
@@ -596,8 +595,7 @@ class Engine:
                      or cp.get("pipewire.sec.pid"),
                      "application.process.binary": p.get("application.process.binary")
                      or cp.get("application.process.binary")}
-            if (p.get("application.name") or "").startswith("amx-") or \
-                    p.get("application.process.id") in self.instruments.pids():   # our soundboard / synths
+            if (p.get("application.name") or "").startswith("amx-"):   # our own streams (the soundboard)
                 continue
             out.append({"idx": i["index"],
                         "name": p.get("application.name") or p.get("media.name") or "Unknown",
@@ -908,7 +906,6 @@ class Engine:
             self.refresh()
         self.apply_levels()
         self._schedule_settle()
-        self.instruments.sync(cfg["channels"], sink_names)
         self.apply_system_default(sink_names)
         self.apply_default_mic()
         self.enforce_app_rules(sink_names)
@@ -1282,7 +1279,6 @@ class Engine:
             self._unload(mid)
         self.retiring.clear()
         self.fx.stop_all()
-        self.instruments.stop_all()
         for key, (mid, _t) in sorted(self.sink_mods.items(), key=lambda kv: kv[0][0] != "mic"):
             self._unload(mid)
         self.links.clear()
@@ -1307,6 +1303,15 @@ def normalize(cfg):
                 m["icon"] = guess
     for ch in cfg["channels"]:
         ch.setdefault("apps", [])
+    # removed in 2.0: MIDI instruments (a channel's "midi") and the Web Companion ("companion"). Old
+    # config.json files, saved profiles and imported backups still carry them; nothing reads them now.
+    cfg.pop("companion", None)
+    profs = cfg.get("profiles")
+    for chans in [cfg["channels"]] + [p.get("channels") for p in (profs.values() if isinstance(profs, dict) else ())
+                                      if isinstance(p, dict)]:
+        for ch in chans if isinstance(chans, list) else ():
+            if isinstance(ch, dict):
+                ch.pop("midi", None)
     cfg.setdefault("system_default", True)   # catch every unassigned sound in the System channel
     cfg.setdefault("hw_mute_device", False)  # muting a mic channel also mutes the device for every app
     cfg.setdefault("bypass", [])             # apps deliberately sent straight to a device
@@ -4074,6 +4079,7 @@ class MixerWindow(Adw.ApplicationWindow):
     def switch_profile(self, name):
         self.app.board.stop_all()
         if ext.switch_profile(self.cfg, name):
+            normalize(self.cfg)       # a profile saved by an older version, or imported, may lack newer defaults
             self.toast(f"Profile: {name}")
             self.structure_changed()
 
@@ -4227,8 +4233,7 @@ class MixerWindow(Adw.ApplicationWindow):
 
     def sync_meters(self):
         want = self.eng.meter_sources()
-        comp = self.app.companion
-        if not (self.get_visible() or (comp and comp.viewers)):
+        if not self.get_visible():
             # nobody is looking: keep only the meters that drive ducking
             need = {t for ch in self.cfg["channels"] if (ch.get("duck") or {}).get("on")
                     for t in (ch.get("duck") or {}).get("by", []) if t != ch["id"]}
@@ -5028,8 +5033,6 @@ class MixerWindow(Adw.ApplicationWindow):
                           "everything else.", xalign=0, wrap=True, css_classes=["sub"]))
             sp.append(self._pan_box(obj))
             sp.append(self._duck_box(obj))
-            if obj["type"] == "virtual":
-                sp.append(self._midi_box(obj))
             ssw_ = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
             ssw_.set_child(sp)
             add_tab("settings", "Channel settings", ssw_, group)
@@ -5174,46 +5177,6 @@ class MixerWindow(Adw.ApplicationWindow):
         grp.append(exp)
         return grp
 
-    def _midi_box(self, obj):
-        m = obj.setdefault("midi", {})
-        grp = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
-        have = shutil.which("fluidsynth") is not None
-
-        def resync():
-            self.eng.instruments.sync(self.cfg["channels"], {s["name"] for s in self.eng.sinks})
-        exp = Adw.ExpanderRow(title="MIDI instrument",
-                              subtitle="Play a SoundFont from any MIDI keyboard into this channel (FluidSynth)"
-                              if have else "Install fluidsynth to use MIDI instruments",
-                              show_enable_switch=True, enable_expansion=bool(m.get("on")) and have,
-                              sensitive=have)
-        sf = Adw.ActionRow(title="SoundFont", subtitle=GLib.markup_escape_text(
-            os.path.basename(m["sf2"]) if m.get("sf2") else "None chosen (.sf2 / .sf3)"))
-        choose = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
-
-        def chosen(path):
-            m["sf2"] = path
-            sf.set_subtitle(GLib.markup_escape_text(os.path.basename(path)))
-            self.changed()
-            resync()
-        choose.connect("clicked", lambda *_: ext.file_dialog(choose, "Choose a SoundFont", done=chosen,
-                                                             patterns=["SoundFonts", "*.sf2", "*.sf3"]))
-        sf.add_suffix(choose)
-        exp.add_row(sf)
-
-        def setg(v):
-            m["gain"] = v
-            self.changed()
-            self.schedule("midi", 600, resync)
-        exp.add_row(fxm.param_row(fxm.P("g", "Synth level", 0.1, 2.0, 0.6, "", 2), float(m.get("gain", 0.6)), setg))
-
-        def toggled(e, _p):
-            m["on"] = e.get_enable_expansion()
-            self.changed()
-            resync()
-        exp.connect("notify::enable-expansion", toggled)
-        grp.append(exp)
-        return grp
-
     def build_apps(self):
         eng = self.eng
         clear(self.apps_box)
@@ -5328,7 +5291,6 @@ class App(Adw.Application):
         self.tray = None
         self.control = None
         self.board = None
-        self.companion = None
         self.start_hidden = False
         self._wait_win = self._wait_page = self._wait_timer = None
 
@@ -5529,7 +5491,6 @@ class App(Adw.Application):
             save_config(cfg)
             self.control = ControlServer(self)
             self.board = ext.Soundboard(self)
-            self.companion = ext.Companion(self)
             kwin_cleanup_stale()
             self.win = MixerWindow(self, eng)
             eng.on_external_change = lambda w=self.win: (w.changed(),
@@ -5547,9 +5508,6 @@ class App(Adw.Application):
                              lambda: self.win and self.win.toggle_soundboard_window())
             self.tray.start()
             self.control.start()
-            cc = cfg.get("companion") or {}
-            if cc.get("autostart"):
-                self.companion.start(cc.get("port", 8787))
             page = os.environ.get("AMX_DEBUG_PAGE")  # testing aids: open a page / save the window
             if page:
                 GLib.timeout_add(600, lambda: self.win.stack.set_visible_child_name(page) and False)
@@ -5656,8 +5614,6 @@ class App(Adw.Application):
                 pass
         if self.control:
             self.control.stop()
-        if self.companion:
-            self.companion.stop()
         if self.board:
             self.board.stop_all()
         if self.win:

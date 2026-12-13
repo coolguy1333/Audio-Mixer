@@ -1,21 +1,14 @@
-"""Audio Mixer extras: Soundboard, Web Companion, Profiles, MIDI instruments, Settings page."""
+"""Audio Mixer extras: Soundboard, Profiles, Settings page."""
 import copy
 import hashlib
-import hmac
-import http.server
 import json
 import math
 import os
-import queue
 import random
-import secrets
 import shutil
-import socket
-import socketserver
 import subprocess
 import threading
 import time
-import urllib.parse
 import zipfile
 from array import array
 
@@ -26,8 +19,6 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 import amx_sounds as snd  # noqa: E402
-import amx_system  # noqa: E402
-import amx_qr  # noqa: E402
 import amx_themes  # noqa: E402
 
 CONF_DIR = os.path.join(GLib.get_user_config_dir(), "audio-mixer")
@@ -1261,54 +1252,6 @@ def switch_profile(cfg, name):
     return True
 
 
-# =========================================================================== MIDI instruments
-class Instruments:
-    """One FluidSynth per channel that has a MIDI instrument; it plays into that channel and
-    listens to every MIDI input (ALSA sequencer, auto-connected)."""
-
-    def __init__(self):
-        self.procs = {}     # ch_id -> (Popen, sf2, sink)
-
-    def pids(self):
-        return {str(p.pid) for p, *_ in self.procs.values() if p.poll() is None}
-
-    def sync(self, channels, sinks):
-        want = {}
-        for ch in channels:
-            m = ch.get("midi") or {}
-            sink = f"amx_ch_{ch['id']}"
-            if ch["type"] == "virtual" and m.get("on") and m.get("sf2") and os.path.exists(m["sf2"]) \
-                    and sink in sinks:
-                want[ch["id"]] = (m["sf2"], sink, float(m.get("gain", 0.6)))
-        for cid in list(self.procs):
-            p, sf2, sink, gain = self.procs[cid]
-            if want.get(cid) != (sf2, sink, gain) or p.poll() is not None:
-                p.terminate()
-                try:
-                    p.wait(timeout=2)
-                except subprocess.TimeoutExpired:
-                    p.kill()
-                del self.procs[cid]
-        if not shutil.which("fluidsynth"):
-            return
-        for cid, (sf2, sink, gain) in want.items():
-            if cid in self.procs:
-                continue
-            try:
-                p = subprocess.Popen(
-                    ["fluidsynth", "-i", "-s", "-a", "pulseaudio", "-m", "alsa_seq", "-g", f"{gain:.2f}",
-                     "-r", str(RATE), "-o", "midi.autoconnect=1", "-o", f"audio.pulseaudio.device={sink}",
-                     "-o", "audio.period-size=128", "-o", "audio.periods=2", sf2],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    start_new_session=True, preexec_fn=_pdeathsig)
-            except OSError:
-                continue
-            self.procs[cid] = (p, sf2, sink, gain)
-
-    def stop_all(self):
-        self.sync([], set())
-
-
 # =========================================================================== how to run the mixer
 def installed():
     """True when installed with an `audio-mixer` command: the AUR package (/usr/share/audio-mixer) or the
@@ -1362,287 +1305,10 @@ def set_autostart(on, hidden=True):
     os.replace(AUTOSTART_FILE + ".tmp", AUTOSTART_FILE)
 
 
-# =========================================================================== web companion
-COMPANION_PAGE =os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "companion.html")
-
-
-def companion_html(token):
-    """The phone page, with the pairing key filled in (it sends the key with every request)."""
-    try:
-        with open(COMPANION_PAGE, "rb") as f:
-            return f.read().replace(b"__TOKEN__", token.encode())
-    except OSError:
-        return b"<!doctype html><title>Audio Mixer</title><p>web/companion.html is missing.</p>"
-
-
-def companion_manifest(token):
-    return json.dumps({"name": "Audio Mixer Console", "short_name": "Mixer", "display": "standalone",
-                       "start_url": f"/?t={token}", "background_color": "#151517", "theme_color": "#151517",
-                       "icons": []})
-
-
-PAIR_PAGE = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-             "<title>Audio Mixer</title><body style='font:16px system-ui;background:#151517;color:#ddd;padding:24px'>"
-             "<h2>Pair this phone</h2><p>On the computer, open Audio Mixer's <b>Settings ▸ Web Companion</b> and "
-             "scan the QR code there with this phone (or open the link shown under it). The link carries a key, "
-             "so only phones you pair can use the mixer.</p>")
-
-
-def companion_cfg(cfg):
-    """cfg["companion"] with every setting filled in: port 8787, LAN access off (plain HTTP), a pairing key."""
-    cc = cfg.setdefault("companion", {})
-    cc.setdefault("port", 8787)
-    cc.setdefault("autostart", False)
-    cc.setdefault("lan", False)
-    if not isinstance(cc.get("token"), str) or len(cc["token"]) < 16:
-        cc["token"] = secrets.token_urlsafe(16)
-    return cc
-
-
-class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
-    daemon_threads = True
-    allow_reuse_address = True
-
-
-class Companion:
-    """A phone / tablet remote served over HTTP: page + JSON commands + Server-Sent Events. Off unless switched on.
-    Every request needs the pairing key (in the QR code / link: ?t=…, or the X-Token header), and a Host
-    header naming this computer. It listens on all interfaces only while "Allow phones on my network" is on,
-    otherwise on 127.0.0.1."""
-
-    def __init__(self, app):
-        self.app = app
-        self.httpd = None
-        self.state = "{}"
-        self.meters = "{}"
-        self.version = 0
-        self.mversion = 0
-        self.timer = None
-        self.error = None
-        self.viewers = 0        # open /api/events streams; with none, state is refreshed only slowly
-
-    @property
-    def running(self):
-        return self.httpd is not None
-
-    def cfg(self):
-        cfg = self.app.eng.cfg
-        had_key = isinstance((cfg.get("companion") or {}).get("token"), str)
-        cc = companion_cfg(cfg)
-        if not had_key and getattr(self.app, "win", None):      # save a new pairing key right away
-            GLib.idle_add(lambda: (self.app.win.changed(), False)[1])
-        return cc
-
-    def start(self, port):
-        if self.httpd:
-            return True
-        comp = self
-        lan = bool(self.cfg().get("lan", False))
-
-        class H(http.server.BaseHTTPRequestHandler):
-            def log_message(self, *a):
-                pass
-
-            def _send(self, code, body, ctype):
-                b = body.encode() if isinstance(body, str) else body
-                self.send_response(code)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Length", str(len(b)))
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Referrer-Policy", "no-referrer")
-                self.end_headers()
-                self.wfile.write(b)
-
-            def _checked(self):
-                """None when the request may go on; otherwise it was answered with an error."""
-                if not amx_system.host_ok(self.headers.get("Host"), lan, amx_system.this_host_names()):
-                    self._send(403, '{"error":"bad host"}', "application/json")
-                    return False
-                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                key = self.headers.get("X-Token") or (q.get("t") or [""])[0]
-                if not hmac.compare_digest(key.encode(), comp.cfg()["token"].encode()):
-                    if urllib.parse.urlparse(self.path).path in ("/", "/index.html"):
-                        self._send(403, PAIR_PAGE, "text/html; charset=utf-8")
-                    else:
-                        self._send(401, '{"error":"pair this device: scan the QR code in Settings"}',
-                                   "application/json")
-                    return False
-                return True
-
-            def do_GET(self):
-                if not self._checked():
-                    return
-                path = urllib.parse.urlparse(self.path).path
-                token = comp.cfg()["token"]
-                if path in ("/", "/index.html"):
-                    self._send(200, companion_html(token), "text/html; charset=utf-8")
-                elif path == "/manifest.json":
-                    self._send(200, companion_manifest(token), "application/manifest+json")
-                elif path == "/api/state":
-                    self._send(200, comp.state, "application/json")
-                elif path == "/api/events":
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.send_header("Cache-Control", "no-store")
-                    self.end_headers()
-                    sv = mv = -1
-                    last = time.monotonic()
-                    comp.viewer(+1)
-                    try:
-                        while comp.httpd is not None:
-                            out = b""
-                            if comp.version != sv:
-                                sv = comp.version
-                                out += b"event: state\ndata: " + comp.state.encode() + b"\n\n"
-                            if comp.mversion != mv:
-                                mv = comp.mversion
-                                out += b"event: meters\ndata: " + comp.meters.encode() + b"\n\n"
-                            if not out and time.monotonic() - last > 15:
-                                out = b": ping\n\n"
-                            if out:
-                                self.wfile.write(out)
-                                self.wfile.flush()
-                                last = time.monotonic()
-                            time.sleep(0.05)
-                    except (BrokenPipeError, ConnectionResetError, OSError):
-                        pass
-                    finally:
-                        comp.viewer(-1)
-                else:
-                    self._send(404, "not found", "text/plain")
-
-            def do_POST(self):
-                if not self._checked():
-                    return
-                if urllib.parse.urlparse(self.path).path != "/api/cmd":
-                    return self._send(404, "not found", "text/plain")
-                # a JSON body can't be sent cross-site without a CORS preflight, which this server never allows
-                if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
-                    return self._send(415, '{"error":"send application/json"}', "application/json")
-                try:
-                    n = int(self.headers.get("Content-Length") or 0)
-                    if not 0 <= n <= 65536:
-                        raise ValueError
-                    msg = json.loads(self.rfile.read(n) or b"{}")
-                    if not isinstance(msg, dict):
-                        raise ValueError
-                except ValueError:
-                    return self._send(400, '{"error":"bad json"}', "application/json")
-                q = queue.Queue()
-
-                def run():
-                    try:
-                        q.put(comp.app.control.command(msg))
-                    except Exception as e:      # never let a remote command take the mixer down
-                        q.put({"error": str(e)})
-                    return False
-                GLib.idle_add(run)
-                try:
-                    res = q.get(timeout=5)
-                except queue.Empty:
-                    res = {"error": "timeout"}
-                self._send(200, json.dumps(res), "application/json")
-
-            def do_OPTIONS(self):            # no CORS, ever
-                self._send(405, '{"error":"not allowed"}', "application/json")
-
-        try:
-            self.httpd = _Server(("0.0.0.0" if lan else "127.0.0.1", int(port)), H)
-        except OSError as e:
-            self.error = str(e)
-            self.httpd = None
-            return False
-        self.error = None
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-        self.timer = GLib.timeout_add(100, self._update)
-        self._update()
-        return True
-
-    def stop(self):
-        h, self.httpd = self.httpd, None
-        if self.timer:
-            GLib.source_remove(self.timer)
-            self.timer = None
-        if h:
-            threading.Thread(target=lambda: (h.shutdown(), h.server_close()), daemon=True).start()
-
-    _n = 0
-
-    def viewer(self, d):
-        """Called from server threads when a phone connects / leaves."""
-        def apply():
-            self.viewers = max(0, self.viewers + d)
-            if self.viewers == (1 if d > 0 else 0) and self.app.win:
-                self.app.win.sync_meters()        # start / stop the meters it shows
-            return False
-        GLib.idle_add(apply)
-
-    def _update(self):
-        if not self.httpd:
-            return False
-        self._n += 1
-        if not self.viewers and self._n % 10:
-            return True                            # no phone connected: refresh once a second
-        try:
-            st = json.dumps(self.app.control.state(), sort_keys=True)
-        except Exception:
-            return True
-        if st != self.state:
-            self.state = st
-            self.version += 1
-        win = self.app.win
-        if win and self.viewers:
-            lv = {}
-            for cid, v in win.meters.level.items():
-                lv[cid] = round(max(0.0, min(1.0, (20 * math.log10(v) + 54) / 54)) if v > 0.0005 else 0.0, 3)
-            m = json.dumps(lv)
-            if m != self.meters:
-                self.meters = m
-                self.mversion += 1
-        return True
-
-    def urls(self, port):
-        """Links that open the companion with this computer's pairing key, best first."""
-        cc = self.cfg()
-        t = cc["token"]
-        if not cc.get("lan", False):
-            return [f"http://127.0.0.1:{port}/?t={t}"]
-        return ([f"http://{ip}:{port}/?t={t}" for ip in amx_system.lan_ips()] +
-                [f"http://{socket.gethostname()}.local:{port}/?t={t}"])
-
-
 # =========================================================================== settings page
 LATENCIES = [("Lowest (3 ms buffers, ~4 ms)", 3), ("Low (5 ms buffers, ~9 ms) — default", 5),
              ("Relaxed (10 ms buffers, ~14 ms)", 10), ("Safe (20 ms buffers, ~35 ms)", 20),
              ("Very safe (40 ms buffers)", 40)]
-
-
-def qr_widget(text, scale=5):
-    """A QR code of text, drawn black on white with a quiet zone. None if it's too long for a QR code."""
-    try:
-        rows = amx_qr.encode(text)
-    except amx_qr.TooLong:
-        return None
-    n = len(rows)
-    side = (n + 8) * scale
-    area = Gtk.DrawingArea(content_width=side, content_height=side, halign=Gtk.Align.CENTER,
-                           tooltip_text=text)
-
-    def draw(_a, cr, w, h):
-        cr.set_source_rgb(1, 1, 1)
-        cr.rectangle(0, 0, w, h)
-        cr.fill()
-        cell = min(w, h) / (n + 8)
-        ox, oy = (w - cell * n) / 2, (h - cell * n) / 2
-        cr.set_source_rgb(0, 0, 0)
-        for y, row in enumerate(rows):
-            for x, dark in enumerate(row):
-                if dark:
-                    cr.rectangle(ox + x * cell, oy + y * cell, cell + 0.3, cell + 0.3)
-        cr.fill()
-    area.set_draw_func(draw)
-    return area
 
 
 class SettingsPage(Gtk.Box):
@@ -2025,86 +1691,6 @@ class SettingsPage(Gtk.Box):
             file_dialog(self, "Import profile", done=done, patterns=["Profiles", "*.json"])
         imp.connect("activated", do_import)
         g.add(imp)
-
-        # ---- companion
-        comp = app.companion
-        cc = comp.cfg()
-        g = self.group("Web Companion",
-                       "Control the mixer and the soundboard from a phone or tablet, in a browser. Pair a phone by "
-                       "scanning the QR code below: the link carries a key, so only devices you pair can use it. "
-                       "Anyone with the link can change your mixer while the server runs.")
-        on = Adw.SwitchRow(title="Run the companion server", active=comp.running,
-                           subtitle=f"Couldn't start: {comp.error}" if comp.error and not comp.running else "")
-
-        def restart():
-            if comp.running:
-                comp.stop()
-                if not comp.start(cc.get("port", 8787)):
-                    win.toast(f"Couldn't start: {comp.error}")
-
-        def toggle(r, _p):
-            if r.get_active():
-                if not comp.start(cc.get("port", 8787)):
-                    win.toast(f"Couldn't start: {comp.error}")
-            else:
-                comp.stop()
-            GLib.idle_add(lambda: (self.rebuild(), False)[1])
-        on.connect("notify::active", toggle)
-        g.add(on)
-        lan = Adw.SwitchRow(title="Allow phones on my network",
-                            subtitle="Unencrypted (plain HTTP): anyone on the network who sees the link "
-                                     "can use it. Off: only this computer can open it (http://127.0.0.1)",
-                            active=bool(cc.get("lan", False)))
-
-        def set_lan(r, _p):
-            cc["lan"] = r.get_active()
-            win.changed()
-            restart()
-            GLib.idle_add(lambda: (self.rebuild(), False)[1])
-        lan.connect("notify::active", set_lan)
-        g.add(lan)
-        port = Adw.SpinRow.new_with_range(1024, 65535, 1)
-        port.set_title("Port")
-        port.set_subtitle("Change it if another program uses 8787 (stop the server first)")
-        port.set_value(cc.get("port", 8787))
-        port.set_sensitive(not comp.running)
-        port.connect("notify::value", lambda r, _p: (cc.__setitem__("port", int(r.get_value())), win.changed()))
-        g.add(port)
-        auto = Adw.SwitchRow(title="Start it with the mixer", active=bool(cc.get("autostart")))
-        auto.connect("notify::active", lambda r, _p: (cc.__setitem__("autostart", r.get_active()), win.changed()))
-        g.add(auto)
-        rekey = Adw.ActionRow(title="New pairing key",
-                              subtitle="Unpairs every phone; pair the ones you keep with the new QR code")
-        rk = Gtk.Button(label="Make new key", valign=Gtk.Align.CENTER)
-
-        def new_key(*_):
-            cc["token"] = secrets.token_urlsafe(16)
-            win.changed()
-            win.toast("New key: scan the new QR code on each phone")
-            GLib.idle_add(lambda: (self.rebuild(), False)[1])
-        rk.connect("clicked", new_key)
-        rekey.add_suffix(rk)
-        g.add(rekey)
-        if comp.running:
-            urls = comp.urls(cc.get("port", 8787))
-            if urls:
-                qr = qr_widget(urls[0])
-                if qr is not None:
-                    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=10,
-                                  halign=Gtk.Align.CENTER)
-                    box.append(qr)
-                    box.append(Gtk.Label(label="Scan with the phone's camera", css_classes=["sub"], margin_bottom=10))
-                    row = Adw.PreferencesRow(activatable=False)      # a row, so it stays above the links
-                    row.set_child(box)
-                    g.add(row)
-            for u in urls:
-                r = Adw.ActionRow(title=GLib.markup_escape_text(u), title_selectable=True)
-                cp = Gtk.Button(icon_name="edit-copy-symbolic", valign=Gtk.Align.CENTER, css_classes=["flat"],
-                                tooltip_text="Copy")
-                cp.connect("clicked", lambda _b, u=u: (Gdk.Display.get_default().get_clipboard().set(u),
-                                                       win.toast("Copied")))
-                r.add_suffix(cp)
-                g.add(r)
 
         # ---- soundboard
         g = self.group("Soundboard")
