@@ -1,9 +1,8 @@
 """Tests for the security fixes and the setup helpers (Linux mixer side):
 - the per-user runtime folder (no shared /tmp files)
-- the Host header check, install hints, wmctrl commands
-- the QR code encoder
+- install hints, wmctrl commands
+- the QR code encoder (the Windows soundboard's phone pairing)
 - effect parameters clamped to their ranges
-- the phone companion: pairing key, Host check, JSON only, bind address
 - the soundboard's backup import (size cap, only audio files)
 - the OpenDeck property inspector escapes names
 - control commands check their numbers first; public-only downloads (no LAN / loopback links)
@@ -103,20 +102,6 @@ class RuntimeDir(unittest.TestCase):
 
 # --------------------------------------------------------------------------- small helpers
 class Helpers(unittest.TestCase):
-    def test_host_check(self):
-        ok = amx_system.host_ok
-        self.assertTrue(ok("127.0.0.1:8787", lan=False))
-        self.assertTrue(ok("localhost:8787", lan=False))
-        self.assertTrue(ok("[::1]:8787", lan=False))
-        self.assertFalse(ok("192.168.1.5:8787", lan=False))
-        self.assertTrue(ok("192.168.1.5:8787", lan=True))
-        self.assertTrue(ok("10.0.0.2", lan=True))
-        self.assertTrue(ok("myhost.local:8787", lan=True, names=("myhost", "myhost.local")))
-        self.assertFalse(ok("evil.example:8787", lan=True))            # DNS rebinding
-        self.assertFalse(ok("8.8.8.8:8787", lan=True))                 # not a LAN address
-        self.assertFalse(ok("", lan=True))
-        self.assertFalse(ok(None, lan=True))
-
     def test_install_hint_per_distro(self):
         pk = {"arch": "libpulse", "debian": "pulseaudio-utils", "fedora": "pulseaudio-utils",
               "suse": "pulseaudio-utils"}
@@ -142,9 +127,6 @@ class Helpers(unittest.TestCase):
             ["wmctrl", "-F", "-r", "Deck", "-b", "add,skip_taskbar,skip_pager"]])
         self.assertEqual(amx_system.wmctrl_commands("Deck"), [])
 
-    def test_lan_ips_has_no_loopback(self):
-        self.assertFalse(any(ip.startswith("127.") for ip in amx_system.lan_ips()))
-
 
 # --------------------------------------------------------------------------- QR codes
 class QrCodes(unittest.TestCase):
@@ -158,7 +140,7 @@ class QrCodes(unittest.TestCase):
     def test_structure(self):
         rows = amx_qr.encode("a")
         self.assertEqual(len(rows), 21)                                    # version 1
-        url = "http://192.168.100.200:8787/?t=" + "A" * 22
+        url = "http://192.168.100.200:8788/?t=" + "A" * 22
         rows = amx_qr.encode(url)
         n = len(rows)
         self.assertTrue(n in (25, 29, 33))
@@ -176,7 +158,7 @@ class QrCodes(unittest.TestCase):
             import qrcodegen
         except ImportError:
             self.skipTest("qrcodegen (reference encoder) not installed")
-        for text in ("a", "http://10.0.0.7:8787/?t=Zx9_kQ-3fT1aB2cD3eF4gH", "x" * 150, "héllo ✓"):
+        for text in ("a", "http://10.0.0.7:8788/?t=Zx9_kQ-3fT1aB2cD3eF4gH", "x" * 150, "héllo ✓"):
             for ecl, ref in (("M", qrcodegen.QrCode.Ecc.MEDIUM), ("L", qrcodegen.QrCode.Ecc.LOW)):
                 for m in range(8):
                     q = qrcodegen.QrCode.encode_segments([qrcodegen.QrSegment.make_bytes(text.encode())], ref,
@@ -254,97 +236,6 @@ class EffectParams(unittest.TestCase):
         self.assertEqual(ch["vol"], 100)
 
 
-# --------------------------------------------------------------------------- phone companion
-@unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
-class CompanionServer(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        from gi.repository import GLib
-        import amx_extras
-        cls.ext = amx_extras
-        cls.loop = GLib.MainLoop()
-        threading.Thread(target=cls.loop.run, daemon=True).start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.loop.quit()
-
-    def start(self, lan=True):
-        cfg = {"companion": {"lan": lan}}
-        self.cmds = []
-        app = types.SimpleNamespace(
-            eng=types.SimpleNamespace(cfg=cfg), win=None,
-            control=types.SimpleNamespace(command=lambda m: (self.cmds.append(m), {"ok": True})[1],
-                                          state=lambda: {"channels": []}))
-        comp = self.ext.Companion(app)
-        self.assertTrue(comp.start(0), comp.error)
-        self.addCleanup(comp.stop)
-        self.comp, self.token = comp, cfg["companion"]["token"]
-        self.port = comp.httpd.server_address[1]
-        return comp
-
-    def req(self, method, path, body=None, headers=None, host=None):
-        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        h = {"Host": host or f"127.0.0.1:{self.port}"}
-        h.update(headers or {})
-        c.request(method, path, body=body, headers=h)
-        r = c.getresponse()
-        data = r.read()
-        c.close()
-        return r.status, data
-
-    def test_token_required(self):
-        self.start()
-        self.assertGreaterEqual(len(self.token), 16)
-        st, page = self.req("GET", "/")
-        self.assertEqual(st, 403)
-        self.assertIn(b"Pair this phone", page)
-        self.assertEqual(self.req("GET", "/api/state")[0], 401)
-        self.assertEqual(self.req("GET", "/api/state?t=wrong")[0], 401)
-        st, page = self.req("GET", f"/?t={self.token}")
-        self.assertEqual(st, 200)
-        self.assertIn(self.token.encode(), page)                  # filled in for the page's own requests
-        self.assertNotIn(b"__TOKEN__", page)
-        st, man = self.req("GET", f"/manifest.json?t={self.token}")
-        self.assertEqual(json.loads(man)["start_url"], f"/?t={self.token}")
-        self.assertEqual(self.req("GET", "/api/state", headers={"X-Token": self.token})[0], 200)
-
-    def test_host_checked(self):
-        self.start()
-        self.assertEqual(self.req("GET", f"/?t={self.token}", host="evil.example")[0], 403)
-        self.assertEqual(self.req("GET", f"/?t={self.token}", host="192.168.1.5:8787")[0], 200)
-
-    def test_commands_need_json_and_key(self):
-        self.start()
-        body = json.dumps({"cmd": "state"})
-        st, _ = self.req("POST", "/api/cmd", body, {"Content-Type": "application/json"})
-        self.assertEqual(st, 401)
-        st, _ = self.req("POST", "/api/cmd", body, {"Content-Type": "text/plain", "X-Token": self.token})
-        self.assertEqual(st, 415)
-        st, _ = self.req("POST", "/api/cmd", body, {"Content-Type": "application/x-www-form-urlencoded",
-                                                     "X-Token": self.token})
-        self.assertEqual(st, 415)
-        st, data = self.req("POST", "/api/cmd", body, {"Content-Type": "application/json; charset=utf-8",
-                                                        "X-Token": self.token})
-        self.assertEqual((st, json.loads(data)), (200, {"ok": True}))
-        self.assertEqual(self.cmds, [{"cmd": "state"}])
-        self.assertEqual(self.req("OPTIONS", "/api/cmd")[0], 405)
-
-    def test_negative_content_length(self):
-        self.start()
-        s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
-        s.sendall(f"POST /api/cmd HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Token: {self.token}\r\n"
-                  "Content-Type: application/json\r\nContent-Length: -1\r\n\r\n".encode())
-        self.assertIn(b" 400 ", s.recv(200))
-        s.close()
-
-    def test_bind_address(self):
-        self.assertEqual(self.start(lan=False).httpd.server_address[0], "127.0.0.1")
-        self.comp.stop()
-        self.assertEqual(self.start(lan=True).httpd.server_address[0], "0.0.0.0")
-        self.assertTrue(all("?t=" + self.token in u for u in self.comp.urls(8787)))
-
-
 # --------------------------------------------------------------------------- soundboard backups
 def _extras():
     """amx_extras, with GTK stubbed out when the real one isn't installed (as in test_sounds)."""
@@ -371,11 +262,6 @@ class BackupImport(unittest.TestCase):
                 z.writestr(name, data)
             z.writestr("soundboard.json", json.dumps({"sounds": sounds}))
         return path
-
-    def test_companion_lan_is_off_by_default(self):
-        cc = self.ext.companion_cfg({})
-        self.assertFalse(cc["lan"])
-        self.assertTrue(self.ext.companion_cfg({"companion": {"lan": True}})["lan"])     # a choice is kept
 
     def test_zip_bomb_stops(self):
         path = self.zip({"sounds/1-big.wav": b"\0" * (4 << 20)},

@@ -56,18 +56,6 @@ Drag audio files from your file manager onto the page to add them.
 
 Downloads are cached in `~/.cache/audio-mixer/web/` (safe to delete). Freesound, Openverse and Commons sounds carry the license shown in the result: credit the creator where it asks for it.
 
-### Web Companion
-
-**Settings ▸ Web Companion** serves the mixer to any phone or tablet on your network (port 8787 by default; turn on **Allow phones on my network** first) as a mixing console:
-- a channel strip per channel, with insert slots that light up for active effects (tap **FX** to switch any effect or rack unit), DUCK, a pan pot (drag sideways, double-tap to center), an LED meter with peak hold, a long-throw fader with a dB scale and readout (double-tap for 0 dB), MUTE and a color-coded name strip
-- layer buttons along the top flip the faders between the channel masters and each mix's sends, the way an aux layer works on a desk; in a mix layer each strip has SEND ON/OFF
-- a master section on the right with each mix's master fader, or, inside a mix layer, that mix's master plus a fader and mute for every output device
-- soundboard pads, and scenes (profiles)
-
-Changes appear both ways within a frame or two. The page is `web/companion.html`. It is off by default and can start with the mixer.
-
-**Pairing:** scan the QR code in **Settings ▸ Web Companion** with the phone's camera, or open the link shown under it. The link carries a key, and the server answers nothing without it, so only devices you pair can use the mixer. Phones paired before this needs one new scan. **Make new key** unpairs every phone. **Allow phones on my network** (off by default, so only this computer (127.0.0.1) can open it) lets phones on your network in; that traffic is plain HTTP, unencrypted, with the key in the link. Anyone who has the link can still change your mixer, so leave the server off on networks you don't control.
-
 ### Profiles
 
 A profile is a whole mixer setup: channels, levels, mutes, routing and effects. Save, rename, switch, delete, import and export them in **Settings ▸ Profiles**. Switching keeps the edits you made to the profile you leave.
@@ -82,7 +70,6 @@ A profile is a whole mixer setup: channels, levels, mutes, routing and effects. 
 - **Start at login** (Settings ▸ Startup): adds an autostart entry; by default it starts in the tray without opening the window. `audio-mixer --hidden` does the same by hand. If the mixer starts before PipeWire is ready, it waits for it instead of starting empty.
 - **Muting a microphone** channel mutes the microphone itself, so apps that record it directly (Discord, OBS, a browser) go silent too, not only the mixes. Unmuting it from the desktop (e.g. the mic-mute key) unmutes the channel, and quitting the mixer gives the microphone back unmuted. The mute next to a mix's level only affects that mix.
 - **Per-output levels**: each output device of a mix has its own volume and mute (headphones and speakers at once, at different levels).
-- **MIDI instrument**: a virtual channel can host a FluidSynth SoundFont (`.sf2`) that every MIDI keyboard plays (Channel settings ▸ MIDI instrument). Needs `fluidsynth` and a SoundFont.
 - **Deck keys** for all of this: play / stop a sound, switch an effect on or off, toggle ducking, switch profile.
 - **Command line** for keybinds and scripts, talking to the running mixer (`audio-mixer ctl …` when installed from the AUR):
 
@@ -102,15 +89,15 @@ The feature set follows [Waveline](https://github.com/Nakildias/Waveline). This 
 - PipeWire with `pipewire-pulse`, or PulseAudio; plus `pactl` and `parec`
 - Python 3.10+, PyGObject, GTK 4, libadwaita 1.5+, pycairo
 - For effects: PipeWire (each effect chain runs as a `pipewire` process; with PulseAudio alone everything else works), `gcc`, and `rnnoise` (without it everything except noise suppression works)
-- Optional: `ffmpeg` (soundboard formats and online-sound previews), `yt-dlp` (soundboard sounds from video sites), `fluidsynth` (MIDI instruments), `nvidia-smi` for NVIDIA GPU stats
+- Optional: `ffmpeg` (soundboard formats and online-sound previews), `yt-dlp` (soundboard sounds from video sites), `nvidia-smi` for NVIDIA GPU stats
 - Always-on-top and hide-from-taskbar for the deck and soundboard pop-outs: KDE Plasma (KWin), or `wmctrl` on other X11 desktops. GNOME and other Wayland desktops don't let apps do this.
 
 | Distro | Install |
 |---|---|
-| Arch / CachyOS / Manjaro | `sudo pacman -S python-gobject gtk4 libadwaita python-cairo libpulse gcc rnnoise ffmpeg fluidsynth` |
-| Ubuntu 24.04+ / Debian 13 | `sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 pipewire-pulse pulseaudio-utils gcc ffmpeg fluidsynth` (no rnnoise package: noise suppression is off) |
-| Fedora | `sudo dnf install python3-gobject python3-cairo gtk4 libadwaita pulseaudio-utils gcc ffmpeg-free fluidsynth` |
-| openSUSE | `sudo zypper install python3-gobject python3-gobject-cairo typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 pulseaudio-utils gcc fluidsynth` |
+| Arch / CachyOS / Manjaro | `sudo pacman -S python-gobject gtk4 libadwaita python-cairo libpulse gcc rnnoise ffmpeg` |
+| Ubuntu 24.04+ / Debian 13 | `sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 pipewire-pulse pulseaudio-utils gcc ffmpeg` (no rnnoise package: noise suppression is off) |
+| Fedora | `sudo dnf install python3-gobject python3-cairo gtk4 libadwaita pulseaudio-utils gcc ffmpeg-free` |
+| openSUSE | `sudo zypper install python3-gobject python3-gobject-cairo typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 pulseaudio-utils gcc` |
 
 Then run `python3 audio_mixer.py`, or use the install script below. If `pactl` is missing, the mixer tells you the install command for your distro.
 
@@ -120,7 +107,6 @@ Then run `python3 audio_mixer.py`, or use the install script below. If `pactl` i
 
 | What | Default | Change it in |
 |---|---|---|
-| Web Companion (Linux) | port 8787 | **Settings ▸ Web Companion ▸ Port** (stop the server first) |
 | Windows soundboard (its window, phones, Stream Deck links) | port 8788 | **⚙ ▸ Phone companion ▸ Port**, then restart the app (or `"port"` in `%APPDATA%\AudioMixerSoundboard\config.json`) |
 | Control socket (`audio-mixer ctl`, OpenDeck) | `$XDG_RUNTIME_DIR/audio-mixer.sock` | When `XDG_RUNTIME_DIR` isn't set: a private folder, `/tmp/audio-mixer-<your user id>/` (only you can open it) |
 | Settings | `~/.config/audio-mixer/config.json` | |
@@ -193,7 +179,7 @@ Don't edit `VERSION` or `CHANGELOG.md` by hand.
 
 The release PR shows no checks: a workflow opens it with `GITHUB_TOKEN`, and GitHub doesn't run workflows for that, so CI and the commit-message check skip it (it only changes `VERSION`, `CHANGELOG.md` and `.release-please-manifest.json`). The release commit is tested when it lands on `main`, and the **Release** workflow tests both downloads before attaching them.
 
-GitHub puts the PR's title in its merge commit's message, and release-please reads a `feat:`/`fix:` line there as one more change, so the changelog would list the PR twice. To avoid that, give merge commits a blank message (the web settings don't offer this; the API does): `gh api -X PATCH repos/coolguy1333/Audio-Mixer -f merge_commit_title=MERGE_MESSAGE -f merge_commit_message=BLANK`. The repository is set up this way.
+GitHub puts the PR's title in its merge commit's message, and release-please reads a `feat:`/`fix:` line there as one more change, so the changelog would list the PR twice. To avoid that, give merge commits a blank message (the web settings don't offer this; the API does): `gh api -X PATCH repos/coolguy1333/Audio-Mixer -f merge_commit_title=MERGE_MESSAGE -f merge_commit_message=BLANK -F allow_squash_merge=false -F allow_merge_commit=true`. That setting can drift back: `gh api repos/coolguy1333/Audio-Mixer --jq .merge_commit_message` should print `BLANK`. Until it does, change the merge commit's description when merging so it doesn't start with a conventional-commit type.
 
 ## Development
 
