@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/coolguy1333/Audio-Mixer/compare/v1.6.2...v2.0.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* MIDI instruments (FluidSynth SoundFont channels) and the Web Companion (the Linux phone/tablet console on port 8787) are gone. Their settings are dropped from config.json on the next start.
+
+### Features
+
+* remove MIDI instruments and the Web Companion ([b3ba37e](https://github.com/coolguy1333/Audio-Mixer/commit/b3ba37e74f7326940acf35e6f5bc218b33ec63e7))
+
+
+### Bug Fixes
+
+* apply defaults when switching to an older or imported profile ([e93e24e](https://github.com/coolguy1333/Audio-Mixer/commit/e93e24e1d9b83efc416ef8d7a7d6a4be1428164f))
+
 ## [1.6.2](https://github.com/coolguy1333/Audio-Mixer/compare/v1.6.1...v1.6.2) (2026-12-05)
 
 
