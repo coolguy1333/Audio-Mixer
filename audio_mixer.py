@@ -4079,6 +4079,7 @@ class MixerWindow(Adw.ApplicationWindow):
     def switch_profile(self, name):
         self.app.board.stop_all()
         if ext.switch_profile(self.cfg, name):
+            normalize(self.cfg)       # a profile saved by an older version, or imported, may lack newer defaults
             self.toast(f"Profile: {name}")
             self.structure_changed()
 
