@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.0...v2.0.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* replace personal email with routing address ([4e4cdb2](https://github.com/coolguy1333/Audio-Mixer/commit/4e4cdb283fa24c368bb030c0c527f6223aca2749))
+* replace personal email with routing address ([1a5feb9](https://github.com/coolguy1333/Audio-Mixer/commit/1a5feb9ca4109bc92d651a70b8fe9a8412187c31))
+
 ## [2.0.0](https://github.com/coolguy1333/Audio-Mixer/compare/v1.6.2...v2.0.0) (2026-12-13)
 
 
