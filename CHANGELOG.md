@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.2](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.1...v2.0.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* remove owner-specific setup details ([8f1f431](https://github.com/coolguy1333/Audio-Mixer/commit/8f1f43124650c2b1f4f2577069d09fdf58acb6a3))
+* remove owner-specific setup details ([c5d5700](https://github.com/coolguy1333/Audio-Mixer/commit/c5d570060caecb39182823c8c58dafc98ba07cb9))
+
 ## [2.0.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.0...v2.0.1) (2026-12-14)
 
 
