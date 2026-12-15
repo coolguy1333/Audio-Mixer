@@ -6,3 +6,9 @@ fx/*.tmp
 build/
 dist/
 *.spec
+
+# Agent notes live in Claude Code memory, not in the repo
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/settings.local.json

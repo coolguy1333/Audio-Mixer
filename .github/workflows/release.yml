@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   release-please:
-    # Homelab runner (CT 220 on HELP) for our own branches; PRs from forks run on GitHub's runner so
+    # Self-hosted homelab runner for our own branches; PRs from forks run on GitHub's runner so
     # outside code never runs in the homelab.
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || fromJSON('["self-hosted","homelab"]') }}
     timeout-minutes: 10
@@ -32,7 +32,7 @@ jobs:
   linux:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
-    # Homelab runner (CT 220 on HELP) for our own branches; PRs from forks run on GitHub's runner so
+    # Self-hosted homelab runner for our own branches; PRs from forks run on GitHub's runner so
     # outside code never runs in the homelab.
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || fromJSON('["self-hosted","homelab"]') }}
     timeout-minutes: 20
@@ -74,7 +74,7 @@ jobs:
 
   upload:
     needs: [release-please, linux, windows]
-    # Homelab runner (CT 220 on HELP) for our own branches; PRs from forks run on GitHub's runner so
+    # Self-hosted homelab runner for our own branches; PRs from forks run on GitHub's runner so
     # outside code never runs in the homelab.
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || fromJSON('["self-hosted","homelab"]') }}
     timeout-minutes: 20
