@@ -140,7 +140,7 @@ class QrCodes(unittest.TestCase):
     def test_structure(self):
         rows = amx_qr.encode("a")
         self.assertEqual(len(rows), 21)                                    # version 1
-        url = "http://192.168.100.200:8788/?t=" + "A" * 22
+        url = "http://192.168.1.200:8788/?t=" + "A" * 22
         rows = amx_qr.encode(url)
         n = len(rows)
         self.assertTrue(n in (25, 29, 33))
@@ -324,8 +324,8 @@ class PublicOnlyDownloads(unittest.TestCase):
             for ip in ips])
 
     def test_local_addresses_refused(self):
-        for ips in (("127.0.0.1",), ("192.168.0.10",), ("10.1.2.3",), ("169.254.169.254",), ("::1",),
-                    ("fe80::1",), ("::ffff:127.0.0.1",), ("100.100.1.1",), ("93.184.216.34", "192.168.0.1")):
+        for ips in (("127.0.0.1",), ("192.168.1.10",), ("10.0.0.3",), ("169.254.169.254",), ("::1",),
+                    ("fe80::1",), ("::ffff:127.0.0.1",), ("100.64.0.9",), ("93.184.216.34", "192.168.1.1")):
             with self.resolves_to(*ips), self.assertRaises(amx_sounds.SourceError, msg=ips):
                 amx_sounds.check_public_url("http://name.example/a.mp3")
         with self.resolves_to("93.184.216.34"):
