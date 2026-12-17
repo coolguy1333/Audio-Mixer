@@ -18,6 +18,7 @@ import math
 import os
 import signal
 import subprocess
+import sys
 import time
 
 import gi
@@ -496,14 +497,59 @@ def _orphan(pid):
     return ppid <= 1 or b"audio_mixer" not in parent
 
 
+# Lines a chain process logs when it has lost its shared memory or activation with the server.
+# This happens when the PipeWire daemon runs out of file descriptors, even for a moment. The
+# process keeps running and its nodes still look linked, but it is never scheduled correctly
+# again. That stalls every loopback it feeds, including clean audio mixed into the same loopback.
+# Only a restart of the chain fixes it.
+BROKEN_LOG = (b"invalid mem id", b"set activation", b"set_io: No such file",
+              b"cannot import invalid fd", b"can't import mem id")
+BROKEN_RESTART_MS = 2000   # give the daemon a moment to recover its fds before restarting chains
+NOFILE_LOW = 4096          # a soft fd limit below this is too small for the server with many chains
+
+
+def pipewire_nofile_low():
+    """[(process name, pid, soft limit, open fds)] for this user's PipeWire servers whose soft
+    open-file limit is below NOFILE_LOW (1024 is a common default) and already more than half used.
+    Every loopback and effect chain costs the server fds; at the limit it drops client connections
+    and effect chains break."""
+    out = []
+    uid = os.getuid()
+    try:
+        pids = [p for p in os.listdir("/proc") if p.isdigit()]
+    except OSError:
+        return out
+    for pid in pids:
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != uid:
+                continue
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                argv = f.read().split(b"\0")
+            name = os.path.basename(argv[0]).decode(errors="replace")
+            if name not in ("pipewire", "pipewire-pulse") or b"-c" in argv[1:2]:
+                continue                                  # (skip our own `pipewire -c fx-….conf` chains)
+            with open(f"/proc/{pid}/limits") as f:
+                line = next((ln for ln in f if ln.startswith("Max open files")), "")
+            soft = int(line.split()[3])
+            if soft < NOFILE_LOW:
+                used = len(os.listdir(f"/proc/{pid}/fd"))
+                if used * 2 > soft:
+                    out.append((name, int(pid), soft, used))
+        except (OSError, ValueError, IndexError):
+            continue
+    return out
+
+
 class FxHost:
     """Runs one filter-chain process per active effect chain."""
 
     def __init__(self):
-        self.procs = {}       # fid -> {"proc", "shape", "target", "tag", "conf", "sent", "t"}
+        self.procs = {}       # fid -> {"proc", "shape", "target", "tag", "conf", "sent", "t", "watch", "broken"}
         self.old = []         # replaced chains, still playing until the mixer has switched over
         self.gen = 0          # generation counter: every (re)start gets fresh node names
         self.fails = {}       # fid -> (shape, consecutive crashes)
+        self.on_broken = None  # called (once per burst) when a chain has to be restarted
+        self._broken_timer = 0
         self.ok, self.msg = ensure_built()
         self.cleanup_stale()
 
@@ -546,7 +592,8 @@ class FxHost:
             lost = sources is not None and not published and now - p["t"] > 4
             if published and now - p["t"] > 30:
                 self.fails.pop(fid, None)             # healthy for a while: forget old failures
-            if p["proc"].poll() is not None or lost:  # crashed / cut off: count it against this shape
+            if p["proc"].poll() is not None or lost or p.get("broken"):
+                # crashed / cut off / lost its link to the server: count it against this shape
                 shp, n = self.fails.get(fid, (None, 0))
                 self.fails[fid] = (p["shape"], n + 1 if shp == p["shape"] else 1)
                 self._stop(fid)
@@ -567,18 +614,55 @@ class FxHost:
             with open(conf, "w") as f:
                 f.write(make_conf(tag, w["nodes"], w["target"], w["capture_sink"], w["desc"],
                                   w.get("mono", False)))
+            # its log is read (see _on_log); PipeWire still writes it to the journal as well
             try:
                 proc = subprocess.Popen(["pipewire", "-c", conf], stdin=subprocess.DEVNULL,
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                                         preexec_fn=_pdeathsig)
             except OSError:
                 continue
-            self.procs[fid] = {"proc": proc, "shape": w["shape"], "target": w["target"], "tag": tag,
-                               "conf": conf,
-                               "sent": {n + ":" + k: v for n, _l, c in w["nodes"] for k, v in c.items()},
-                               "t": time.time()}
+            p = {"proc": proc, "shape": w["shape"], "target": w["target"], "tag": tag, "conf": conf,
+                 "sent": {n + ":" + k: v for n, _l, c in w["nodes"] for k, v in c.items()},
+                 "t": time.time(), "broken": False, "buf": b""}
+            os.set_blocking(proc.stderr.fileno(), False)
+            p["watch"] = GLib.io_add_watch(proc.stderr.fileno(), GLib.PRIORITY_DEFAULT,
+                                           GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self._on_log, p)
+            self.procs[fid] = p
             started.append(fid)
         return started
+
+    def _on_log(self, fd, _cond, p):
+        """A chain's log output (errors only, see make_conf): mark the chain broken when it has
+        lost its shared memory or activation with the server (see BROKEN_LOG)."""
+        try:
+            data = os.read(fd, 65536)
+        except BlockingIOError:
+            return True
+        except OSError:
+            data = b""
+        if not data:
+            p["watch"] = 0                       # process gone: sync() notices it has exited
+            return False
+        *lines, p["buf"] = (p["buf"] + data).split(b"\n")
+        p["buf"] = p["buf"][-4096:]
+        for ln in lines:
+            if not p["broken"] and any(k in ln for k in BROKEN_LOG):
+                p["broken"] = True
+                sys.stderr.write(f"effects {p['tag']}: lost its link to the PipeWire server "
+                                 f"({ln.decode(errors='replace').strip()}), restarting it\n")
+                if self.on_broken and not self._broken_timer:
+                    self._broken_timer = GLib.timeout_add(BROKEN_RESTART_MS, self._fire_broken)
+        return True
+
+    def _fire_broken(self):
+        self._broken_timer = 0
+        if self.on_broken:
+            self.on_broken()
+        return False
+
+    def broken(self):
+        """True while a chain has lost its link to the server and is waiting to be restarted."""
+        return any(p.get("broken") for p in self.procs.values())
 
     def source(self, fid):
         """Name of the source a running chain publishes."""
@@ -593,7 +677,7 @@ class FxHost:
         """Stop replaced chains whose source no longer feeds anything (in_use: source names)."""
         keep = []
         for p in self.old:
-            if f"amx_fx_{p['tag']}" in in_use and p["proc"].poll() is None:
+            if f"amx_fx_{p['tag']}" in in_use and p["proc"].poll() is None and not p.get("broken"):
                 keep.append(p)
             else:
                 self._kill(p)
@@ -601,6 +685,9 @@ class FxHost:
 
     @staticmethod
     def _kill(p):
+        if p.get("watch"):
+            GLib.source_remove(p["watch"])
+            p["watch"] = 0
         try:
             p["proc"].terminate()
             p["proc"].wait(timeout=2)
@@ -609,6 +696,8 @@ class FxHost:
             p["proc"].wait()
         except OSError:
             pass
+        if p["proc"].stderr:
+            p["proc"].stderr.close()
         try:
             os.unlink(p["conf"])
         except (OSError, KeyError):

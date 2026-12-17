@@ -3836,7 +3836,9 @@ class MixerWindow(Adw.ApplicationWindow):
         self._sync_due = 0                       # pending event-driven sync (timeout id)
         self._last_sync = time.monotonic()
         self.pa_events = PaEvents(self._on_pa_event)
+        self.eng.fx.on_broken = self._on_pa_event    # an effect chain lost the server: rebuild it
         GLib.timeout_add(SAFETY_POLL_MS, self._tick)
+        GLib.timeout_add(3000, self._check_nofile)
         GLib.timeout_add(50, self._meter_tick)
         GLib.timeout_add(1000, self._stats_tick)
 
@@ -4153,6 +4155,41 @@ class MixerWindow(Adw.ApplicationWindow):
         dlg = Adw.AlertDialog(heading=heading, body=body)
         dlg.add_response("ok", "OK")
         dlg.present(self)
+
+    def _check_nofile(self):
+        """Warn once if PipeWire's open-file limit is so low that it can run out, which silently
+        breaks effect chains (and drops other clients) until they are restarted."""
+        if not self.get_visible() and not self.cfg.get("nofile_notice_off"):
+            return True                          # started in the tray: ask once the window is shown
+        low = [] if self.cfg.get("nofile_notice_off") else fxm.pipewire_nofile_low()
+        if not low:
+            return False
+        for name, pid, soft, used in low:
+            print(f"warning: {name} (pid {pid}) may open only {soft} files and has {used} open",
+                  file=sys.stderr)
+        worst = max(low, key=lambda x: x[3] / x[2])
+        dlg = Adw.AlertDialog(
+            heading="PipeWire may run out of open files",
+            body=f"{worst[0]} may open only {worst[2]} files and already has {worst[3]} open. "
+                 "Every route and effect chain uses some; when the limit is hit, effect chains stop "
+                 "passing audio and apps can lose sound. Audio Mixer restarts broken chains, but "
+                 "raising the limit prevents it.\n\nCreate "
+                 "~/.config/systemd/user/pipewire.service.d/nofile.conf and "
+                 "~/.config/systemd/user/pipewire-pulse.service.d/nofile.conf containing:\n\n"
+                 "[Service]\nLimitNOFILE=65536\n\n"
+                 "then run: systemctl --user daemon-reload && "
+                 "systemctl --user restart pipewire pipewire-pulse")
+        dlg.add_response("never", "Don't Show Again")
+        dlg.add_response("ok", "OK")
+        dlg.set_default_response("ok")
+
+        def done(_d, resp):
+            if resp == "never":
+                self.cfg["nofile_notice_off"] = True
+                self.changed()
+        dlg.connect("response", done)
+        dlg.present(self)
+        return False
 
     def deck_page_changed(self):
         for d in self.decks:
