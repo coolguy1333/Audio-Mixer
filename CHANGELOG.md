@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.3](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.2...v2.0.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* restart effect chains that lose their link to PipeWire ([a51bd49](https://github.com/coolguy1333/Audio-Mixer/commit/a51bd49065edd0ee4b9431d7b5be0433e0228ab0))
+
 ## [2.0.2](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.1...v2.0.2) (2026-12-15)
 
 
