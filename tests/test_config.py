@@ -62,8 +62,9 @@ class DamagedAndImported(unittest.TestCase):
     """Settings that are valid JSON but the wrong shape, and profiles from files."""
 
     def setUp(self):
-        from test_security import _extras
-        self.ext = _extras()
+        if sys.platform != "win32":              # amx_extras is the Linux mixer's
+            from test_security import _extras
+            self.ext = _extras()
         if GTK:
             import amx_effects
             self.fx = amx_effects
@@ -84,6 +85,7 @@ class DamagedAndImported(unittest.TestCase):
         nds = [n for n in self.fx.nodes(ch) if n[1] != "amx_denoise"]       # e.g. a mix: no suppression in it
         self.assertNotIn("audio.rate", self.fx.make_conf("ca-1", nds, "src", False, "Mic"))
 
+    @unittest.skipIf(sys.platform == "win32", "the Linux mixer's profiles")
     def test_profile_without_a_mix_is_refused(self):
         cfg = old_config()
         self.assertFalse(self.ext.switch_profile(cfg, "Gaming"))         # its mixes list is empty
@@ -99,6 +101,7 @@ class DamagedAndImported(unittest.TestCase):
         self.assertTrue(self.ext.switch_profile(cfg, "Stream"))
         self.assertEqual(cfg["mixes"][0]["id"], "m9")
 
+    @unittest.skipIf(sys.platform == "win32", "the Linux mixer's profiles")
     def test_renaming_a_profile_keeps_its_deck_keys(self):
         cfg = {"profiles": {"Gaming": {"channels": []}, "Work": {"channels": []}}, "profile": "Gaming",
                "deck": {"pages": [{"keys": {"0,0": {"action": "profile", "profile": "Gaming"},
