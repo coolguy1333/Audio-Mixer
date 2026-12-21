@@ -18,6 +18,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+import amx_system  # noqa: E402
 import amx_sounds as snd  # noqa: E402
 import amx_themes  # noqa: E402
 
@@ -1735,6 +1736,34 @@ class SettingsPage(Gtk.Box):
             except (OSError, ValueError):
                 self.win.toast("That file isn't an Audio Mixer configuration")
                 return
+            cmds = amx_system.deck_commands(d)
+            if not cmds:
+                load(d)
+                return
+            # A deck key can look like anything, so show what an imported one would run before loading it.
+            shown = "\n".join("•  " + (c if len(c) <= 120 else c[:117] + "…") for c in cmds[:8])
+            if len(cmds) > 8:
+                shown += f"\n… and {len(cmds) - 8} more"
+            dlg = Adw.AlertDialog(
+                heading="This configuration has deck keys that run commands",
+                body="Pressing those keys would run these commands on your computer. Keep them only if "
+                     "you trust where this file came from.\n\n" + shown)
+            dlg.add_response("cancel", "Cancel")
+            dlg.add_response("strip", "Import Without Them")
+            dlg.add_response("keep", "Keep Commands")
+            dlg.set_response_appearance("keep", Adw.ResponseAppearance.DESTRUCTIVE)
+            dlg.set_default_response("strip")
+            dlg.set_close_response("cancel")
+
+            def answered(_d, resp):
+                if resp == "strip":
+                    amx_system.strip_deck_commands(d)
+                if resp in ("strip", "keep"):
+                    load(d)
+            dlg.connect("response", answered)
+            dlg.present(self.win)
+
+        def load(d):
             self.win.replace_config(d)
             self.rebuild()
         file_dialog(self, "Import configuration", done=done, patterns=["Configuration", "*.json"])
