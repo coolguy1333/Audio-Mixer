@@ -16,6 +16,7 @@ import ctypes
 import json
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -293,14 +294,20 @@ def offered(obj):
 
 def fx_of(obj):
     """The object's effect settings, with defaults filled in."""
-    fx = obj.setdefault("fx", {})
+    fx = obj.get("fx")
+    if not isinstance(fx, dict):                 # a damaged settings file: start that part over
+        fx = obj["fx"] = {}
     for s in offered(obj):
-        m = fx.setdefault(s["key"], {})
+        m = fx.get(s["key"])
+        if not isinstance(m, dict):
+            m = fx[s["key"]] = {}
         m.setdefault("on", False)
         for p in s["params"]:
             m.setdefault(p["port"], p["def"])
         _clamp_into(m, s["params"])
     eq = fx.get("eq")
+    if eq is not None and not isinstance(eq, dict):
+        eq = fx["eq"] = {}
     if eq is not None:
         eq.setdefault("mode", "simple")
         for p in EQ3:
@@ -324,12 +331,18 @@ def fx_of(obj):
         rack = fx.get("rack")
         if not isinstance(rack, list):
             rack = fx["rack"] = []
-        rack[:] = [m for m in rack if isinstance(m, dict) and m.get("type") in RACK]
+        rack[:] = [m for m in rack if isinstance(m, dict) and isinstance(m.get("type"), str)
+                   and m["type"] in RACK]
+        seen = set()
         for m in rack:
             if not isinstance(m.get("p"), dict):
                 m["p"] = {}
             d = RACK.get(m.get("type"))
-            m.setdefault("uid", os.urandom(3).hex())
+            # The uid becomes a node name in the generated PipeWire config: only ever our own hex ids,
+            # never text from an imported profile or configuration.
+            if not (isinstance(m.get("uid"), str) and _UID_RE.fullmatch(m["uid"])) or m["uid"] in seen:
+                m["uid"] = os.urandom(3).hex()
+            seen.add(m["uid"])
             m.setdefault("on", True)
             ps = m.setdefault("p", {})
             for p in (d["params"] if d else []):
@@ -340,10 +353,13 @@ def fx_of(obj):
 
 
 def active(obj):
-    fx = obj.get("fx") or {}
-    if any((fx.get(s["key"]) or {}).get("on") for s in offered(obj)):
+    fx = obj.get("fx")
+    if not isinstance(fx, dict):
+        return False
+    if any(isinstance(fx.get(s["key"]), dict) and fx[s["key"]].get("on") for s in offered(obj)):
         return True
-    return bool(fx.get("rack")) and kind_of(obj) != "m"
+    return kind_of(obj) != "m" and isinstance(fx.get("rack"), list) and any(
+        isinstance(m, dict) and isinstance(m.get("type"), str) and m["type"] in RACK for m in fx["rack"])
 
 
 def nodes(obj):
@@ -402,8 +418,15 @@ def shape(obj):
     return tuple((n, l) for n, l, _c in nodes(obj))
 
 
+_UID_RE = re.compile(r"[0-9a-f]{1,16}")
+_NAME_RE = re.compile(r"[A-Za-z0-9_]+")
+
+
 def _q(s):
-    return '"' + str(s).replace("\\", "").replace('"', "'") + '"'
+    """A quoted string for the PipeWire config. Quotes, backslashes and control characters (line breaks)
+    can't end the string or start a new line."""
+    s = "".join(ch for ch in str(s) if ch >= " " and ch != "\x7f")
+    return '"' + s.replace("\\", "").replace('"', "'") + '"'
 
 
 def make_conf(tag, nds, target, capture_sink, desc, mono=False):
@@ -412,6 +435,11 @@ def make_conf(tag, nds, target, capture_sink, desc, mono=False):
     captures it as MONO and a splitter feeds it to both inputs of the first effect. The
     splitter also gives back the 6 dB that PipeWire drops when converting AUX0 to MONO."""
     lines = []
+    for n, label, _c in nds:       # written unquoted below: plain identifiers only
+        if not (_NAME_RE.fullmatch(str(n)) and _NAME_RE.fullmatch(str(label))):
+            raise ValueError(f"unsafe effect node name: {n!r} / {label!r}")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", str(tag)):
+        raise ValueError(f"unsafe effect chain tag: {tag!r}")
     for n, label, c in nds:
         ctl = " ".join(f"{_q(k)} = {v:.6g}" for k, v in c.items())
         lines.append(f"          {{ type = ladspa name = {n} plugin = {_q(FX_SO)} label = {label} "
@@ -433,6 +461,10 @@ def make_conf(tag, nds, target, capture_sink, desc, mono=False):
         inputs = f'[ "{first}:In L" "{first}:In R" ]'
         chans = "audio.channels = 2\n      audio.position = [ FL FR ]"
         play_fmt = ""
+    if any(label == "amx_denoise" for _n, label, _c in nds):
+        # RNNoise only understands 48 kHz: on a server running at another rate (44.1 kHz) PipeWire
+        # converts at the chain's edges instead of the suppression being mis-tuned
+        chans += "\n      audio.rate = 48000"
     cap = (f'node.name = "amx_fxin_{tag}" node.description = {_q(desc + " (effects input)")} '
            f'target.object = {_q(target)} node.dont-reconnect = true node.dont-fallback = true '
            f'node.dont-move = true media.role = "DSP"'
@@ -740,7 +772,7 @@ def fmt(p, v):
     d = p.get("digits", 0)
     s = f"{v:.{d}f}" if d else f"{round(v)}"
     if p["unit"] == "Hz" and v >= 1000:
-        s = f"{v / 1000:.2f} k"
+        return f"{v / 1000:.2f} kHz"
     u = p["unit"]
     return f"{s} {u}".strip() if u not in (":1", "×") else f"{s}{u}"
 
@@ -761,10 +793,10 @@ def param_row(p, value, on_change, compact=False):
     log = p["unit"] == "Hz" and lo > 0 and hi / lo > 20
     step = 1 if p.get("kind") == "int" or not p.get("digits") else 10 ** -p["digits"]
     if log:
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.001)
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.001))
         sc.set_value(math.log(max(lo, value) / lo) / math.log(hi / lo))
     else:
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step))
         sc.set_value(value)
     sc.set_draw_value(False)
     sc.add_css_class("plain")
@@ -952,6 +984,7 @@ class EqCurve(Gtk.DrawingArea):
                 continue
             x, y = self.fx(b["freq"], w), self._handle_y(b, h)
             col = self.COLORS[i % len(self.COLORS)]
+            cr.new_sub_path()            # else a line runs here from the number drawn on the dot before
             cr.arc(x, y, 8 if i == self.sel else 6, 0, 2 * math.pi)
             cr.set_source_rgb(*col)
             cr.fill_preserve()

@@ -33,6 +33,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import amx_claude  # noqa: E402
 import amx_effects as fxm  # noqa: E402
 import amx_extras as ext  # noqa: E402
 import amx_games  # noqa: E402
@@ -108,6 +109,7 @@ ICON_HINTS = [
 ]
 # Fallback names per icon, because themes differ (e.g. Breeze has no input-gaming-symbolic).
 ICON_ALIASES = {
+    "view-pin-symbolic": ["pin-symbolic", "window-pin-symbolic", "window-keep-above-symbolic"],
     "input-gaming-symbolic": ["input-gamepad-symbolic", "applications-games-symbolic", "input-gaming"],
     "audio-x-generic-symbolic": ["emblem-music-symbolic", "folder-music-symbolic", "audio-x-generic"],
     "video-display-symbolic": ["video-television-symbolic", "monitor-symbolic", "computer-symbolic"],
@@ -1357,6 +1359,10 @@ def load_config():
     try:
         with open(CONF) as f:
             cfg = json.load(f)
+        if isinstance(cfg, dict) and isinstance(cfg.get("channels"), list) and cfg.get("mixes") == []:
+            # channels but no mix (a profile without mixes was switched to): give it one mix back
+            # instead of treating the whole file, with every other setting, as unreadable
+            cfg["mixes"] = [{"id": "m1", "name": "My Mix", "outputs": [], "levels": {}}]
         if isinstance(cfg, dict) and cfg.get("channels") is not None and cfg.get("mixes"):
             return normalize(cfg)
         problem = "it has no channels or mixes"
@@ -1472,7 +1478,7 @@ def fader(value, on_change, level_fn, refs):
     """Slider overlaid on a level meter."""
     meter = Meter()
     refs.append((meter, level_fn))
-    sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+    sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
     sc.add_css_class("mscale")
     sc.set_draw_value(False)
     sc.set_value(value)
@@ -2072,7 +2078,7 @@ DECK_ACTIONS = [
     ("Audio · Show / hide mixer", "window"), ("Audio · Effect on / off", "fx"),
     ("Audio · Ducking on / off", "duck"), ("Audio · Switch profile", "profile"),
     ("Soundboard · Sound", "sound"),
-    ("System · Stat", "stat"), ("Media · Control", "media"),
+    ("System · Stat", "stat"), ("System · Claude usage", "claude"), ("Media · Control", "media"),
     ("Deck · Change page", "page"), ("Launch · App", "app"), ("Launch · Website", "url"),
     ("Launch · Command", "command"), ("Empty", "empty")]
 DECK_MODES = [("Toggle mute", "mute"), ("Volume up", "up"), ("Volume down", "down"),
@@ -2085,7 +2091,7 @@ STAT_LABEL = {"cpu": "CPU", "cpu_temp": "CPU TEMP", "ram": "RAM", "gpu": "GPU", 
 STAT_COLOR = {"cpu": (0.21, 0.68, 0.96), "cpu_temp": (1.0, 0.6, 0.25), "ram": (0.72, 0.5, 1.0),
               "gpu": (0.45, 0.85, 0.35), "gpu_temp": (1.0, 0.6, 0.25), "vram": (0.45, 0.85, 0.35),
               "net_down": (0.3, 0.85, 0.85), "net_up": (0.95, 0.75, 0.3), "disk": (0.8, 0.8, 0.8),
-              "clock": (0.9, 0.9, 0.9)}
+              "clock": (0.9, 0.9, 0.9), "claude": (0.85, 0.47, 0.34)}
 MEDIA_MODES = [("Play / pause", "playpause"), ("Next track", "next"), ("Previous track", "previous"),
                ("Stop", "stop")]
 PAGE_MODES = [("Next page", "next"), ("Previous page", "prev"), ("Go to page…", "goto")]
@@ -2524,6 +2530,9 @@ def _deck_view(key, st, deck):
         return {"kind": "stat", "stat": s, "lines": [STAT_LABEL.get(s, s.upper())],
                 "value": val["value"], "sub": val["sub"], "frac": val["frac"],
                 "hist": tuple(deck.win.stats.hist.get(s, ()))}
+    if act == "claude":                       # drawn like a stat key: label, percent used, reset time, graph
+        lim = key.get("limit") or amx_claude.DEFAULT
+        return dict(deck.win.claude.view(lim), kind="stat", stat="claude", lines=[amx_claude.key_label(lim)])
     if act == "media":
         mode = key.get("mode") or "playpause"
         info = deck.win.media.info
@@ -2964,6 +2973,17 @@ class DeckKey(Gtk.DrawingArea):
             _text(cr, v["value"], w / 2, 45, 19, white, maxw=w - 8)
             _text(cr, v["sub"], w / 2, 59, 9, dim, bold=False, maxw=w - 8)
             hist = v["hist"]
+            if v["stat"] == "claude":                    # a limit fills up slowly: a bar says more than a graph
+                if v["frac"] is not None:
+                    bx, by, bw, bh = 9, h - 19, w - 18, 6
+                    _rr(cr, bx, by, bw, bh, bh / 2)
+                    cr.set_source_rgba(1, 1, 1, 0.14)
+                    cr.fill()
+                    if v["frac"] > 0:
+                        _rr(cr, bx, by, max(bh, bw * min(1, v["frac"])), bh, bh / 2)
+                        cr.set_source_rgb(*(RED if v["frac"] >= 0.9 else col))
+                        cr.fill()
+                return
             if len(hist) > 1:                            # sparkline
                 top = max(hist) if v["frac"] is None else 100
                 top = top or 1
@@ -3437,6 +3457,8 @@ class DeckView(Gtk.Box):
                 self.app.control.command(msg)
         elif ticks:
             return
+        elif act == "claude":
+            self.win.claude.refresh_soon()
         elif act == "page":
             mode, cur = key.get("mode") or "next", self.d["page"]
             self.go({"next": cur + 1, "prev": cur - 1}.get(mode, int(key.get("page") or 0)))
@@ -3508,6 +3530,7 @@ class DeckView(Gtk.Box):
                                 "scope": "master", "mode": "mute", "step": 5},
                     "mix": {"mix": cfg["mixes"][0]["id"] if cfg["mixes"] else None, "mode": "mute", "step": 5},
                     "system": {"mode": "toggle"}, "window": {"mode": "toggle"}, "stat": {"stat": "cpu"},
+                    "claude": {"limit": amx_claude.DEFAULT},
                     "media": {"mode": "playpause"}, "page": {"mode": "next"}, "app": {"app": None},
                     "url": {"url": ""}, "command": {"command": ""},
                     "sound": {"sound": next((x["id"] for x in self.app.board.board["sounds"]), None),
@@ -3548,6 +3571,16 @@ class DeckView(Gtk.Box):
                                           k.get("mode") or "toggle", lambda v: update(mode=v)))
             if act == "stat":
                 row("Show", dropdown(STATS, k.get("stat") or "cpu", lambda v: update(stat=v)))
+            if act == "claude":
+                opts = self.win.claude.options()
+                lim = k.get("limit") or amx_claude.DEFAULT
+                if lim not in [v for _l, v in opts]:        # a limit this account no longer reports
+                    opts.append((amx_claude.key_label(lim).title(), lim))
+                row("Show", dropdown(opts, lim, lambda v: update(limit=v)))
+                box.append(Gtk.Label(label="How much of your Claude plan's limit is used and when it resets, "
+                                           "read with the Claude Code sign-in on this computer. Press the "
+                                           "key to refresh.",
+                                     wrap=True, xalign=0, max_width_chars=44, css_classes=["sub"]))
             if act == "media":
                 row("Key press", dropdown(MEDIA_MODES, k.get("mode") or "playpause",
                                           lambda v: update(mode=v)))
@@ -3679,7 +3712,7 @@ class DeckView(Gtk.Box):
                     sb.connect("clicked", lambda _b, hexc=hexc: (update(color=hexc), fill()))
                     swr.append(sb)
                 row("Color", swr)
-                if act == "stat":
+                if act in ("stat", "claude"):
                     box.append(Gtk.Label(label="On stat keys the color tints the label and graph, "
                                                "and an image sits behind the numbers.",
                                          wrap=True, xalign=0, css_classes=["sub"]))
@@ -3761,6 +3794,7 @@ class MixerWindow(Adw.ApplicationWindow):
         self.decks, self._deck_win, self._deck_n = [], None, 0
         self.soundboards, self._sb_win = [], None
         self.stats, self.media = SysStats(), Media()
+        self.claude = amx_claude.Usage()
 
         tv = Adw.ToolbarView()
         self._toasts = Adw.ToastOverlay()
@@ -3910,7 +3944,8 @@ class MixerWindow(Adw.ApplicationWindow):
         hb.set_title_widget(title)
         for b in start:
             hb.pack_start(b)
-        pin = Gtk.ToggleButton(icon_name="view-pin-symbolic", tooltip_text="Always on top",
+        pin = Gtk.ToggleButton(icon_name=safe_icon("view-pin-symbolic", "go-top-symbolic"),
+                               tooltip_text="Always on top",
                                active=bool(ws.get("on_top")))
         lock = Gtk.Button(icon_name="changes-prevent-symbolic", tooltip_text=lock_tip)
         hb.pack_end(lock)
@@ -4093,8 +4128,12 @@ class MixerWindow(Adw.ApplicationWindow):
         except (KeyError, TypeError, AttributeError):
             self.toast("That configuration is damaged")
             return
+        # The microphones this mixer has muted for every app are this session's state, not the file's:
+        # without the list they would stay muted for good (only listed ones are ever unmuted).
+        ours = list(self.cfg.get("_hw_muted") or [])
         self.cfg.clear()
         self.cfg.update(new)
+        self.cfg["_hw_muted"] = ours
         normalize_deck(self.cfg)
         self.structure_changed()
         self.deck_layout_changed()
@@ -4208,6 +4247,8 @@ class MixerWindow(Adw.ApplicationWindow):
         visible = [d for d in self.decks if d.get_mapped()]
         if any(d.uses(("stat",)) for d in visible):
             self.stats.sample()
+        if any(d.uses(("claude",)) for d in visible):
+            self.claude.tick()            # reads in the background, every few minutes at most
         if any(d.uses(("media",)) for d in visible):
             self.media.refresh()
         if visible:
@@ -4632,7 +4673,7 @@ class MixerWindow(Adw.ApplicationWindow):
             self.changed()
             eng.apply_levels()
         vrow.append(mute_button(obj["mute"], set_mute))
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
         sc.add_css_class("plain")
         sc.set_hexpand(True)
         sc.set_draw_value(True)
@@ -4724,7 +4765,7 @@ class MixerWindow(Adw.ApplicationWindow):
                             self.changed()
                             self.schedule("levels", 40, eng.apply_levels)
                         r.add_suffix(mute_button(ol.get("mute", False), set_omute))
-                        osc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+                        osc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
                         osc.add_css_class("plain")
                         osc.set_size_request(150, -1)
                         osc.set_valign(Gtk.Align.CENTER)
@@ -5146,7 +5187,7 @@ class MixerWindow(Adw.ApplicationWindow):
         self.eng.chan(obj)
         grp = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         row = Adw.ActionRow(title="Pan", subtitle="Place this channel left or right in every mix")
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -100, 100, 1)
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -100, 100, 1))
         sc.set_value(obj.get("pan", 0))
         sc.set_draw_value(False)
         sc.add_css_class("plain")
@@ -5705,7 +5746,7 @@ def ctl_main(args):
             msg = {"cmd": "fx", "target": a[1], ("rack" if rack else "effect"): a[2],
                    "on": onoff(a[3] if len(a) > 3 else None)}
         elif c == "fx-set":
-            rack = a[2].lower() in fxm.RACK
+            rack = a[2].lower() in fxm.RACK or a[2].lower() in {d["title"].lower() for d in fxm.RACK.values()}
             msg = {"cmd": "fx", "target": a[1], ("rack" if rack else "effect"): a[2], "param": a[3],
                    "value": float(a[4])}
         elif c == "mute":

@@ -37,6 +37,60 @@ def runtime_dir():
             or tempfile.mkdtemp(prefix="audio-mixer-"))
 
 
+# --------------------------------------------------------------------------- sliders and the mouse wheel
+def quiet_wheel(scale):
+    """The mouse wheel scrolls the page, not a slider it happens to pass over: scrolling through the
+    mixes or a settings list used to change every level and setting under the pointer on the way.
+    (No GTK import here: the slider's own scroll controller is found by its type name.)"""
+    ctrls = scale.observe_controllers()
+    for i in range(ctrls.get_n_items()):
+        c = ctrls.get_item(i)
+        if type(c).__name__ == "EventControllerScroll":
+            c.set_propagation_phase(type(c.get_propagation_phase())(0))      # PropagationPhase.NONE
+    return scale
+
+
+# --------------------------------------------------------------------------- deck keys that run commands
+def _deck_keys(cfg):
+    deck = cfg.get("deck") if isinstance(cfg, dict) else None
+    if not isinstance(deck, dict):
+        return
+    pages = deck.get("pages") if isinstance(deck.get("pages"), list) else []
+    for page in pages:
+        keys = page.get("keys") if isinstance(page, dict) else None
+        if isinstance(keys, dict):
+            yield from ((keys, k) for k in list(keys))
+    old = deck.get("keys")                       # the older single-grid layout
+    if isinstance(old, list):
+        yield from ((old, i) for i in range(len(old)))
+
+
+def deck_commands(cfg):
+    """The shell commands that deck keys in a configuration would run, in deck order. An imported
+    configuration is shown these before it is loaded: a key can carry any label and picture, so the
+    command behind it isn't visible on the deck."""
+    out = []
+    for holder, k in _deck_keys(cfg):
+        key = holder[k]
+        if isinstance(key, dict) and key.get("action") == "command" and key.get("command"):
+            out.append(str(key["command"]))
+    return out
+
+
+def strip_deck_commands(cfg):
+    """Empty every deck key that runs a command. Returns how many were removed."""
+    n = 0
+    for holder, k in _deck_keys(cfg):
+        key = holder[k]
+        if isinstance(key, dict) and key.get("action") == "command":
+            if isinstance(holder, dict):
+                del holder[k]
+            else:
+                holder[k] = None
+            n += 1
+    return n
+
+
 # --------------------------------------------------------------------------- window flags without KWin
 def wmctrl_commands(caption, skip_taskbar=None, keep_above=None):
     """wmctrl commands that set these flags on the window titled caption (X11 desktops other than KDE)."""

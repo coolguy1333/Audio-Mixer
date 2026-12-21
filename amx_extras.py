@@ -18,6 +18,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+import amx_system  # noqa: E402
 import amx_sounds as snd  # noqa: E402
 import amx_themes  # noqa: E402
 
@@ -139,7 +140,9 @@ class Soundboard:
 
     def sound(self, sid):
         sid = str(sid)
-        return next((s for s in self.board["sounds"] if s["id"] == sid or s["name"].lower() == sid.lower()), None)
+        sounds = self.board["sounds"]            # an id wins over another pad that happens to be named like it
+        return (next((s for s in sounds if s["id"] == sid), None)
+                or next((s for s in sounds if s["name"].lower() == sid.lower()), None))
 
     # ---- audio data
     @staticmethod
@@ -764,7 +767,7 @@ class SoundboardPage(Gtk.Box):
         r.append(vb)
         vb2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
         vb2.append(Gtk.Label(label="Board volume", xalign=0, css_classes=["sub"]))
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
         sc.add_css_class("plain")
         sc.set_value(b.get("volume", 100))
         sc.connect("value-changed", lambda s: (b.__setitem__("volume", round(s.get_value())), self.win.changed()))
@@ -835,7 +838,9 @@ class SoundboardPage(Gtk.Box):
         card.set_size_request(190, -1)
         self.cards[s["id"]] = card
         head = Gtk.Box(spacing=6)
-        lbl = Gtk.Label(label=s["name"], xalign=0, hexpand=True, ellipsize=3, css_classes=["chname"])
+        # max_width_chars: one long name must not make every pad of the (same-size) grid full width
+        lbl = Gtk.Label(label=s["name"], xalign=0, hexpand=True, ellipsize=3, max_width_chars=14,
+                        css_classes=["chname"])
         self.name_labels[s["id"]] = lbl
         head.append(lbl)
         head.append(Gtk.Label(label=s["id"], css_classes=["sub", "numeric"], tooltip_text="Sound id"))
@@ -900,7 +905,7 @@ class SoundboardPage(Gtk.Box):
         ctl.append(stop)
         ctl.append(reset)
         ctl.append(Gtk.Label(label="Clip volume", css_classes=["sub"], margin_start=12))
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 1)
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 1))
         sc.add_css_class("plain")
         sc.set_hexpand(True)
         sc.set_draw_value(True)
@@ -1238,9 +1243,34 @@ def save_profile(cfg, name):
     cfg["profile"] = name
 
 
+def profile_ok(p):
+    """Whether a stored or imported profile can be switched to: channels and mixes are lists of
+    entries, with at least one mix (a mixer without a mix can't be used, or loaded again)."""
+    def entries(v):
+        return isinstance(v, list) and all(isinstance(x, dict) and x.get("id") and "name" in x for x in v)
+    if not isinstance(p, dict) or not entries(p.get("channels")):
+        return False
+    return "mixes" not in p or (entries(p["mixes"]) and bool(p["mixes"]))     # none stored: the mixes stay
+
+
+def rename_profile(cfg, old, new):
+    """Rename a profile, and the deck keys that switch to it. False when it can't be done."""
+    if not new or new == old or new in profiles(cfg) or old not in profiles(cfg):
+        return False
+    profiles(cfg)[new] = profiles(cfg).pop(old)
+    if cfg.get("profile") == old:
+        cfg["profile"] = new
+    deck = cfg.get("deck") if isinstance(cfg.get("deck"), dict) else {}
+    for page in deck.get("pages") or []:
+        for key in (page.get("keys") or {}).values() if isinstance(page, dict) else ():
+            if isinstance(key, dict) and key.get("action") == "profile" and key.get("profile") == old:
+                key["profile"] = new
+    return True
+
+
 def switch_profile(cfg, name):
     p = profiles(cfg).get(name)
-    if not p:
+    if not profile_ok(p):
         return False
     cur = cfg.get("profile")
     if cur and cur in profiles(cfg):          # remember the edits made to the profile we leave
@@ -1306,9 +1336,9 @@ def set_autostart(on, hidden=True):
 
 
 # =========================================================================== settings page
-LATENCIES = [("Lowest (3 ms buffers, ~4 ms)", 3), ("Low (5 ms buffers, ~9 ms) — default", 5),
-             ("Relaxed (10 ms buffers, ~14 ms)", 10), ("Safe (20 ms buffers, ~35 ms)", 20),
-             ("Very safe (40 ms buffers)", 40)]
+# short enough to show whole in the settings row; the second number is the delay the two hops add
+LATENCIES = [("Lowest · 3 ms (~4 ms)", 3), ("Low · 5 ms (~9 ms)", 5), ("Relaxed · 10 ms (~14 ms)", 10),
+             ("Safe · 20 ms (~35 ms)", 20), ("Very safe · 40 ms", 40)]
 
 
 class SettingsPage(Gtk.Box):
@@ -1378,6 +1408,7 @@ class SettingsPage(Gtk.Box):
         th = Adw.ComboRow(title="Theme", model=Gtk.StringList.new(labels),
                           selected=ids.index(cur) if cur in ids else ids.index(amx_themes.DEFAULT_THEME))
         if hasattr(th.props, "enable_search"):
+            th.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))  # what typing filters
             th.set_enable_search(True)
 
         def set_theme(r, _p):
@@ -1586,8 +1617,8 @@ class SettingsPage(Gtk.Box):
         g = self.group("Audio")
         vals = [v for _l, v in LATENCIES]
         cur = win.eng.link_latency()
-        lat = Adw.ComboRow(title="Latency", subtitle="Buffer per routing hop. Lower is snappier; raise it if you "
-                                                     "hear crackles.",
+        lat = Adw.ComboRow(title="Latency", subtitle="Buffer per routing hop (and the delay it adds). Low is the "
+                                                     "default; raise it if you hear crackles.",
                            model=Gtk.StringList.new([l for l, _v in LATENCIES]),
                            selected=vals.index(cur) if cur in vals else 1)
 
@@ -1632,11 +1663,9 @@ class SettingsPage(Gtk.Box):
 
             def rename(e, n=name, pop=pop):
                 new = e.get_text().strip()
-                if new and new != n and new not in profiles(cfg):
-                    profiles(cfg)[new] = profiles(cfg).pop(n)
-                    if cfg.get("profile") == n:
-                        cfg["profile"] = new
+                if rename_profile(cfg, n, new):
                     win.changed()
+                    win.deck_layout_changed()
                 pop.popdown()
                 GLib.idle_add(lambda: (self.rebuild(), False)[1])
             ent.connect("activate", rename)
@@ -1677,7 +1706,7 @@ class SettingsPage(Gtk.Box):
                     with open(path) as f:
                         d = json.load(f)
                     n, data = d["audio_mixer_profile"], d["data"]
-                    if not isinstance(data, dict) or "channels" not in data:
+                    if not isinstance(n, str) or not n.strip() or not profile_ok(data):
                         raise ValueError
                 except (OSError, ValueError, KeyError, TypeError):
                     win.toast("That file isn't an Audio Mixer profile")
@@ -1735,6 +1764,34 @@ class SettingsPage(Gtk.Box):
             except (OSError, ValueError):
                 self.win.toast("That file isn't an Audio Mixer configuration")
                 return
+            cmds = amx_system.deck_commands(d)
+            if not cmds:
+                load(d)
+                return
+            # A deck key can look like anything, so show what an imported one would run before loading it.
+            shown = "\n".join("•  " + (c if len(c) <= 120 else c[:117] + "…") for c in cmds[:8])
+            if len(cmds) > 8:
+                shown += f"\n… and {len(cmds) - 8} more"
+            dlg = Adw.AlertDialog(
+                heading="This configuration has deck keys that run commands",
+                body="Pressing those keys would run these commands on your computer. Keep them only if "
+                     "you trust where this file came from.\n\n" + shown)
+            dlg.add_response("cancel", "Cancel")
+            dlg.add_response("strip", "Import Without Them")
+            dlg.add_response("keep", "Keep Commands")
+            dlg.set_response_appearance("keep", Adw.ResponseAppearance.DESTRUCTIVE)
+            dlg.set_default_response("strip")
+            dlg.set_close_response("cancel")
+
+            def answered(_d, resp):
+                if resp == "strip":
+                    amx_system.strip_deck_commands(d)
+                if resp in ("strip", "keep"):
+                    load(d)
+            dlg.connect("response", answered)
+            dlg.present(self.win)
+
+        def load(d):
             self.win.replace_config(d)
             self.rebuild()
         file_dialog(self, "Import configuration", done=done, patterns=["Configuration", "*.json"])

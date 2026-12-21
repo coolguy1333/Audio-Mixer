@@ -119,6 +119,14 @@ def main(argv):
     port = int(lib.cfg.get("port") or 8788)
     test = "--selftest" in argv
     browser = "--browser" in argv
+    if not test and not _running(port):
+        try:        # the running copy may be on another port because the set one was busy when it started
+            with open(os.path.join(lib.home, "port"), encoding="utf-8") as f:
+                other = int(f.read().strip())
+            if 1024 <= other <= 65535 and other != port and _running(other):
+                port = other
+        except (OSError, ValueError):
+            pass
     if not test and _running(port):
         # already running (maybe hidden in the tray): bring that window back instead of starting a 2nd engine
         try:

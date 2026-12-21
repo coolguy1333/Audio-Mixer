@@ -250,7 +250,8 @@ class Engine:
             except Exception as e:
                 self.errors["output"] = f"Output: {e}"
             mon = c.get("monitor")
-            if mon and mon != c.get("output"):
+            # "System default" in both lists is one device ("default" here, nothing chosen there)
+            if mon and mon != c.get("output") and not (mon == "default" and not c.get("output")):
                 try:
                     self.monitor = Output(None if mon == "default" else mon, c.get("monitor_volume", 100) / 100)
                 except Exception as e:

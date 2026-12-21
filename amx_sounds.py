@@ -336,6 +336,10 @@ def resolve_link(q, page, cfg=None):
             if ctype.startswith("text/html"):
                 doc = r.read(3 << 20).decode("utf-8", "replace")
             final = r.geturl()
+    except SourceError:
+        if public_only or not have_ytdlp():  # the link (or where it redirects) isn't public: not for yt-dlp either
+            raise
+        final = url
     except Exception:
         if not have_ytdlp():
             raise
@@ -378,6 +382,16 @@ def fetch(url, public_only=False):
             return path
         if not have_ytdlp():
             raise SourceError("yt-dlp isn't installed.")
+        if public_only:
+            # yt-dlp does its own requests, outside the public-only opener: follow the link's redirects
+            # here first, so one that leads to this computer or the LAN is refused before yt-dlp sees it.
+            try:
+                with _open(page, UA_WEB, True) as r:
+                    r.read(1)
+            except SourceError:
+                raise
+            except Exception:
+                pass                         # the site refuses plain requests; its address was checked above
         try:
             r = subprocess.run(["yt-dlp", "--no-playlist", "--no-warnings", "--no-progress",
                                 "-f", "bestaudio/best", "-x", "--audio-format", "mp3",
