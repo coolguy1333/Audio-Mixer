@@ -36,7 +36,8 @@ def _title(limit_id):
 
 
 def key_label(limit_id):
-    return next((s for _l, lid, s in LIMITS if lid == limit_id), _title(limit_id).upper()[:14])
+    known = next((s for _l, lid, s in LIMITS if lid == limit_id), None)
+    return known or _title(limit_id).upper().replace("WEEKLY ", "WEEK ")[:13].strip()
 
 
 def credentials_path():

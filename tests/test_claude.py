@@ -64,7 +64,7 @@ class Parsing(unittest.TestCase):
         for _lab, lid, short in amx_claude.LIMITS:
             self.assertEqual(amx_claude.key_label(lid), short)
             self.assertLessEqual(len(short), 14)
-        self.assertEqual(amx_claude.key_label("seven_day_newmodel"), "WEEKLY NEWMODE")
+        self.assertEqual(amx_claude.key_label("seven_day_newmodel"), "WEEK NEWMODEL")
         self.assertLessEqual(len(amx_claude.key_label("x" * 90)), 14)
 
 

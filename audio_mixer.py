@@ -109,6 +109,7 @@ ICON_HINTS = [
 ]
 # Fallback names per icon, because themes differ (e.g. Breeze has no input-gaming-symbolic).
 ICON_ALIASES = {
+    "view-pin-symbolic": ["pin-symbolic", "window-pin-symbolic", "window-keep-above-symbolic"],
     "input-gaming-symbolic": ["input-gamepad-symbolic", "applications-games-symbolic", "input-gaming"],
     "audio-x-generic-symbolic": ["emblem-music-symbolic", "folder-music-symbolic", "audio-x-generic"],
     "video-display-symbolic": ["video-television-symbolic", "monitor-symbolic", "computer-symbolic"],
@@ -1477,7 +1478,7 @@ def fader(value, on_change, level_fn, refs):
     """Slider overlaid on a level meter."""
     meter = Meter()
     refs.append((meter, level_fn))
-    sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+    sc = fxm.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
     sc.add_css_class("mscale")
     sc.set_draw_value(False)
     sc.set_value(value)
@@ -2972,6 +2973,17 @@ class DeckKey(Gtk.DrawingArea):
             _text(cr, v["value"], w / 2, 45, 19, white, maxw=w - 8)
             _text(cr, v["sub"], w / 2, 59, 9, dim, bold=False, maxw=w - 8)
             hist = v["hist"]
+            if v["stat"] == "claude":                    # a limit fills up slowly: a bar says more than a graph
+                if v["frac"] is not None:
+                    bx, by, bw, bh = 9, h - 19, w - 18, 6
+                    _rr(cr, bx, by, bw, bh, bh / 2)
+                    cr.set_source_rgba(1, 1, 1, 0.14)
+                    cr.fill()
+                    if v["frac"] > 0:
+                        _rr(cr, bx, by, max(bh, bw * min(1, v["frac"])), bh, bh / 2)
+                        cr.set_source_rgb(*(RED if v["frac"] >= 0.9 else col))
+                        cr.fill()
+                return
             if len(hist) > 1:                            # sparkline
                 top = max(hist) if v["frac"] is None else 100
                 top = top or 1
@@ -3568,7 +3580,7 @@ class DeckView(Gtk.Box):
                 box.append(Gtk.Label(label="How much of your Claude plan's limit is used and when it resets, "
                                            "read with the Claude Code sign-in on this computer. Press the "
                                            "key to refresh.",
-                                     wrap=True, xalign=0, css_classes=["sub"]))
+                                     wrap=True, xalign=0, max_width_chars=44, css_classes=["sub"]))
             if act == "media":
                 row("Key press", dropdown(MEDIA_MODES, k.get("mode") or "playpause",
                                           lambda v: update(mode=v)))
@@ -3932,7 +3944,8 @@ class MixerWindow(Adw.ApplicationWindow):
         hb.set_title_widget(title)
         for b in start:
             hb.pack_start(b)
-        pin = Gtk.ToggleButton(icon_name="view-pin-symbolic", tooltip_text="Always on top",
+        pin = Gtk.ToggleButton(icon_name=safe_icon("view-pin-symbolic", "go-top-symbolic"),
+                               tooltip_text="Always on top",
                                active=bool(ws.get("on_top")))
         lock = Gtk.Button(icon_name="changes-prevent-symbolic", tooltip_text=lock_tip)
         hb.pack_end(lock)
@@ -4660,7 +4673,7 @@ class MixerWindow(Adw.ApplicationWindow):
             self.changed()
             eng.apply_levels()
         vrow.append(mute_button(obj["mute"], set_mute))
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        sc = fxm.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
         sc.add_css_class("plain")
         sc.set_hexpand(True)
         sc.set_draw_value(True)
@@ -4752,7 +4765,7 @@ class MixerWindow(Adw.ApplicationWindow):
                             self.changed()
                             self.schedule("levels", 40, eng.apply_levels)
                         r.add_suffix(mute_button(ol.get("mute", False), set_omute))
-                        osc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+                        osc = fxm.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
                         osc.add_css_class("plain")
                         osc.set_size_request(150, -1)
                         osc.set_valign(Gtk.Align.CENTER)
@@ -5174,7 +5187,7 @@ class MixerWindow(Adw.ApplicationWindow):
         self.eng.chan(obj)
         grp = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
         row = Adw.ActionRow(title="Pan", subtitle="Place this channel left or right in every mix")
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -100, 100, 1)
+        sc = fxm.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, -100, 100, 1))
         sc.set_value(obj.get("pan", 0))
         sc.set_draw_value(False)
         sc.add_css_class("plain")
