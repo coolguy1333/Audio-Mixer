@@ -19,6 +19,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 import amx_system  # noqa: E402
+from amx_effects import quiet_wheel  # noqa: E402
 import amx_sounds as snd  # noqa: E402
 import amx_themes  # noqa: E402
 
@@ -767,7 +768,7 @@ class SoundboardPage(Gtk.Box):
         r.append(vb)
         vb2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
         vb2.append(Gtk.Label(label="Board volume", xalign=0, css_classes=["sub"]))
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        sc = quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
         sc.add_css_class("plain")
         sc.set_value(b.get("volume", 100))
         sc.connect("value-changed", lambda s: (b.__setitem__("volume", round(s.get_value())), self.win.changed()))
@@ -838,7 +839,9 @@ class SoundboardPage(Gtk.Box):
         card.set_size_request(190, -1)
         self.cards[s["id"]] = card
         head = Gtk.Box(spacing=6)
-        lbl = Gtk.Label(label=s["name"], xalign=0, hexpand=True, ellipsize=3, css_classes=["chname"])
+        # max_width_chars: one long name must not make every pad of the (same-size) grid full width
+        lbl = Gtk.Label(label=s["name"], xalign=0, hexpand=True, ellipsize=3, max_width_chars=14,
+                        css_classes=["chname"])
         self.name_labels[s["id"]] = lbl
         head.append(lbl)
         head.append(Gtk.Label(label=s["id"], css_classes=["sub", "numeric"], tooltip_text="Sound id"))
@@ -903,7 +906,7 @@ class SoundboardPage(Gtk.Box):
         ctl.append(stop)
         ctl.append(reset)
         ctl.append(Gtk.Label(label="Clip volume", css_classes=["sub"], margin_start=12))
-        sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 1)
+        sc = quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 1))
         sc.add_css_class("plain")
         sc.set_hexpand(True)
         sc.set_draw_value(True)
@@ -1334,9 +1337,9 @@ def set_autostart(on, hidden=True):
 
 
 # =========================================================================== settings page
-LATENCIES = [("Lowest (3 ms buffers, ~4 ms)", 3), ("Low (5 ms buffers, ~9 ms) — default", 5),
-             ("Relaxed (10 ms buffers, ~14 ms)", 10), ("Safe (20 ms buffers, ~35 ms)", 20),
-             ("Very safe (40 ms buffers)", 40)]
+# short enough to show whole in the settings row; the second number is the delay the two hops add
+LATENCIES = [("Lowest · 3 ms (~4 ms)", 3), ("Low · 5 ms (~9 ms)", 5), ("Relaxed · 10 ms (~14 ms)", 10),
+             ("Safe · 20 ms (~35 ms)", 20), ("Very safe · 40 ms", 40)]
 
 
 class SettingsPage(Gtk.Box):
@@ -1406,6 +1409,7 @@ class SettingsPage(Gtk.Box):
         th = Adw.ComboRow(title="Theme", model=Gtk.StringList.new(labels),
                           selected=ids.index(cur) if cur in ids else ids.index(amx_themes.DEFAULT_THEME))
         if hasattr(th.props, "enable_search"):
+            th.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))  # what typing filters
             th.set_enable_search(True)
 
         def set_theme(r, _p):
@@ -1614,8 +1618,8 @@ class SettingsPage(Gtk.Box):
         g = self.group("Audio")
         vals = [v for _l, v in LATENCIES]
         cur = win.eng.link_latency()
-        lat = Adw.ComboRow(title="Latency", subtitle="Buffer per routing hop. Lower is snappier; raise it if you "
-                                                     "hear crackles.",
+        lat = Adw.ComboRow(title="Latency", subtitle="Buffer per routing hop (and the delay it adds). Low is the "
+                                                     "default; raise it if you hear crackles.",
                            model=Gtk.StringList.new([l for l, _v in LATENCIES]),
                            selected=vals.index(cur) if cur in vals else 1)
 

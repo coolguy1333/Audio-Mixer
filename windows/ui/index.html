@@ -55,7 +55,7 @@ main { padding: 0 20px 24px; }
   border-top: 3px solid var(--pc, transparent); cursor: pointer; user-select: none; position: relative;
   min-width: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
 .pad .row > * { min-width: 0; }
-.pad .badge { overflow: hidden; text-overflow: ellipsis; flex-shrink: 4; }
+.pad .badge { flex-shrink: 0; }            /* the id stays whole: the name next to it gives way */
 .pad .name { flex: 1 1 auto; min-width: 3.5em; }
 .pad:hover { background: var(--pad-hover); }
 .pad.playing { box-shadow: 0 0 0 1px var(--accent) inset; }
