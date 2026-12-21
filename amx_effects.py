@@ -294,14 +294,20 @@ def offered(obj):
 
 def fx_of(obj):
     """The object's effect settings, with defaults filled in."""
-    fx = obj.setdefault("fx", {})
+    fx = obj.get("fx")
+    if not isinstance(fx, dict):                 # a damaged settings file: start that part over
+        fx = obj["fx"] = {}
     for s in offered(obj):
-        m = fx.setdefault(s["key"], {})
+        m = fx.get(s["key"])
+        if not isinstance(m, dict):
+            m = fx[s["key"]] = {}
         m.setdefault("on", False)
         for p in s["params"]:
             m.setdefault(p["port"], p["def"])
         _clamp_into(m, s["params"])
     eq = fx.get("eq")
+    if eq is not None and not isinstance(eq, dict):
+        eq = fx["eq"] = {}
     if eq is not None:
         eq.setdefault("mode", "simple")
         for p in EQ3:
@@ -325,7 +331,8 @@ def fx_of(obj):
         rack = fx.get("rack")
         if not isinstance(rack, list):
             rack = fx["rack"] = []
-        rack[:] = [m for m in rack if isinstance(m, dict) and m.get("type") in RACK]
+        rack[:] = [m for m in rack if isinstance(m, dict) and isinstance(m.get("type"), str)
+                   and m["type"] in RACK]
         seen = set()
         for m in rack:
             if not isinstance(m.get("p"), dict):
@@ -346,10 +353,13 @@ def fx_of(obj):
 
 
 def active(obj):
-    fx = obj.get("fx") or {}
-    if any((fx.get(s["key"]) or {}).get("on") for s in offered(obj)):
+    fx = obj.get("fx")
+    if not isinstance(fx, dict):
+        return False
+    if any(isinstance(fx.get(s["key"]), dict) and fx[s["key"]].get("on") for s in offered(obj)):
         return True
-    return bool(fx.get("rack")) and kind_of(obj) != "m"
+    return kind_of(obj) != "m" and isinstance(fx.get("rack"), list) and any(
+        isinstance(m, dict) and isinstance(m.get("type"), str) and m["type"] in RACK for m in fx["rack"])
 
 
 def nodes(obj):
@@ -451,6 +461,10 @@ def make_conf(tag, nds, target, capture_sink, desc, mono=False):
         inputs = f'[ "{first}:In L" "{first}:In R" ]'
         chans = "audio.channels = 2\n      audio.position = [ FL FR ]"
         play_fmt = ""
+    if any(label == "amx_denoise" for _n, label, _c in nds):
+        # RNNoise only understands 48 kHz: on a server running at another rate (44.1 kHz) PipeWire
+        # converts at the chain's edges instead of the suppression being mis-tuned
+        chans += "\n      audio.rate = 48000"
     cap = (f'node.name = "amx_fxin_{tag}" node.description = {_q(desc + " (effects input)")} '
            f'target.object = {_q(target)} node.dont-reconnect = true node.dont-fallback = true '
            f'node.dont-move = true media.role = "DSP"'
