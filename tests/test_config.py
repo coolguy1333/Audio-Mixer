@@ -63,9 +63,12 @@ class DamagedAndImported(unittest.TestCase):
 
     def setUp(self):
         from test_security import _extras
-        import amx_effects
-        self.ext, self.fx = _extras(), amx_effects
+        self.ext = _extras()
+        if GTK:
+            import amx_effects
+            self.fx = amx_effects
 
+    @unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
     def test_damaged_effect_settings_start_over(self):
         for fx in ("x", [], {"gate": []}, {"eq": "x"}, {"rack": [{"type": ["overdrive"]}, {"type": {}}]},
                    {"gate": "on", "rack": "x"}):
@@ -74,6 +77,7 @@ class DamagedAndImported(unittest.TestCase):
             self.assertIsInstance(self.fx.nodes(ch), list)
             self.assertEqual(self.fx.fx_of(ch)["rack"], [])
 
+    @unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
     def test_noise_suppression_chain_runs_at_48k(self):
         ch = {"id": "a", "name": "Mic", "type": "hw", "fx": {"denoise": {"on": True}}}
         self.assertIn("audio.rate = 48000", self.fx.make_conf("ca-1", self.fx.nodes(ch), "src", False, "Mic"))

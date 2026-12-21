@@ -90,7 +90,7 @@ class SignIn(unittest.TestCase):
 
     def test_config_dir_is_followed(self):
         with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": "/somewhere/else"}):
-            self.assertEqual(amx_claude.credentials_path(), "/somewhere/else/.credentials.json")
+            self.assertEqual(amx_claude.credentials_path(), os.path.join("/somewhere/else", ".credentials.json"))
 
 
 class Reading(unittest.TestCase):

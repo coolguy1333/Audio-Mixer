@@ -19,7 +19,6 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 import amx_system  # noqa: E402
-from amx_effects import quiet_wheel  # noqa: E402
 import amx_sounds as snd  # noqa: E402
 import amx_themes  # noqa: E402
 
@@ -768,7 +767,7 @@ class SoundboardPage(Gtk.Box):
         r.append(vb)
         vb2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
         vb2.append(Gtk.Label(label="Board volume", xalign=0, css_classes=["sub"]))
-        sc = quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
         sc.add_css_class("plain")
         sc.set_value(b.get("volume", 100))
         sc.connect("value-changed", lambda s: (b.__setitem__("volume", round(s.get_value())), self.win.changed()))
@@ -906,7 +905,7 @@ class SoundboardPage(Gtk.Box):
         ctl.append(stop)
         ctl.append(reset)
         ctl.append(Gtk.Label(label="Clip volume", css_classes=["sub"], margin_start=12))
-        sc = quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 1))
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 200, 1))
         sc.add_css_class("plain")
         sc.set_hexpand(True)
         sc.set_draw_value(True)

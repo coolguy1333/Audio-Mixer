@@ -249,9 +249,11 @@ class ImportedConfigs(unittest.TestCase):
     PipeWire config unquoted, and deck keys that run commands are found before it is loaded."""
 
     def setUp(self):
-        import amx_effects
-        self.fx = amx_effects
+        if GTK:                                  # amx_effects needs it; the deck test below doesn't
+            import amx_effects
+            self.fx = amx_effects
 
+    @unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
     def test_rack_unit_ids_are_ours(self):
         evil = 'x plugin = "/a" label = b } ] } } } ]\ncontext.exec = [ { path = "/bin/sh" args = "-c id" } ]\n#'
         ch = {"id": "a", "name": "Mic", "type": "hw", "fx": {"rack": [
@@ -266,6 +268,7 @@ class ImportedConfigs(unittest.TestCase):
         conf = self.fx.make_conf("ca-1", self.fx.nodes(ch), "src", False, "Mic")
         self.assertNotIn("context.exec", conf)
 
+    @unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
     def test_config_refuses_unsafe_names_and_keeps_text_on_one_line(self):
         with self.assertRaises(ValueError):
             self.fx.make_conf("ca-1", [("r_x } ]", "amx_overdrive", {})], "src", False, "Mic")

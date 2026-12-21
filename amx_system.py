@@ -37,6 +37,19 @@ def runtime_dir():
             or tempfile.mkdtemp(prefix="audio-mixer-"))
 
 
+# --------------------------------------------------------------------------- sliders and the mouse wheel
+def quiet_wheel(scale):
+    """The mouse wheel scrolls the page, not a slider it happens to pass over: scrolling through the
+    mixes or a settings list used to change every level and setting under the pointer on the way.
+    (No GTK import here: the slider's own scroll controller is found by its type name.)"""
+    ctrls = scale.observe_controllers()
+    for i in range(ctrls.get_n_items()):
+        c = ctrls.get_item(i)
+        if type(c).__name__ == "EventControllerScroll":
+            c.set_propagation_phase(type(c.get_propagation_phase())(0))      # PropagationPhase.NONE
+    return scale
+
+
 # --------------------------------------------------------------------------- deck keys that run commands
 def _deck_keys(cfg):
     deck = cfg.get("deck") if isinstance(cfg, dict) else None

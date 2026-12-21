@@ -764,17 +764,6 @@ class FxHost:
 
 
 # --------------------------------------------------------------------------- shared widgets
-def quiet_wheel(scale):
-    """The mouse wheel scrolls the page, not a slider it happens to pass over: scrolling through the
-    mixes or a settings list used to change every level and setting under the pointer on the way."""
-    ctrls = scale.observe_controllers()
-    for i in range(ctrls.get_n_items()):
-        c = ctrls.get_item(i)
-        if isinstance(c, Gtk.EventControllerScroll):
-            c.set_propagation_phase(Gtk.PropagationPhase.NONE)
-    return scale
-
-
 def fmt(p, v):
     if p.get("kind") == "toggle":
         return "On" if v >= 0.5 else "Off"
@@ -804,10 +793,10 @@ def param_row(p, value, on_change, compact=False):
     log = p["unit"] == "Hz" and lo > 0 and hi / lo > 20
     step = 1 if p.get("kind") == "int" or not p.get("digits") else 10 ** -p["digits"]
     if log:
-        sc = quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.001))
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 0.001))
         sc.set_value(math.log(max(lo, value) / lo) / math.log(hi / lo))
     else:
-        sc = quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step))
+        sc = amx_system.quiet_wheel(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step))
         sc.set_value(value)
     sc.set_draw_value(False)
     sc.add_css_class("plain")
