@@ -71,6 +71,7 @@ A profile is a whole mixer setup: channels, levels, mutes, routing and effects. 
 - **Muting a microphone** channel mutes the microphone itself, so apps that record it directly (Discord, OBS, a browser) go silent too, not only the mixes. Unmuting it from the desktop (e.g. the mic-mute key) unmutes the channel, and quitting the mixer gives the microphone back unmuted. The mute next to a mix's level only affects that mix.
 - **Per-output levels**: each output device of a mix has its own volume and mute (headphones and speakers at once, at different levels).
 - **Deck keys** for all of this: play / stop a sound, switch an effect on or off, toggle ducking, switch profile.
+- **Claude usage key** (System · Claude usage): shows how much of a Claude plan's limit is used, with a graph and the time until it resets. One key, and **Show** picks which limit: the 5-hour limit, the weekly limit, or a weekly per-model limit (any other limit your account reports is added to the list). It uses the sign-in Claude Code keeps on this computer (`~/.claude/.credentials.json`) and asks only Anthropic's usage endpoint, every three minutes while the key is on screen; press the key to refresh sooner. Without Claude Code signed in, the key says so.
 - **Command line** for keybinds and scripts, talking to the running mixer (`audio-mixer ctl …` when installed from the AUR):
 
   ```sh

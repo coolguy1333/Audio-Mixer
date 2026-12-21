@@ -33,6 +33,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import amx_claude  # noqa: E402
 import amx_effects as fxm  # noqa: E402
 import amx_extras as ext  # noqa: E402
 import amx_games  # noqa: E402
@@ -2076,7 +2077,7 @@ DECK_ACTIONS = [
     ("Audio · Show / hide mixer", "window"), ("Audio · Effect on / off", "fx"),
     ("Audio · Ducking on / off", "duck"), ("Audio · Switch profile", "profile"),
     ("Soundboard · Sound", "sound"),
-    ("System · Stat", "stat"), ("Media · Control", "media"),
+    ("System · Stat", "stat"), ("System · Claude usage", "claude"), ("Media · Control", "media"),
     ("Deck · Change page", "page"), ("Launch · App", "app"), ("Launch · Website", "url"),
     ("Launch · Command", "command"), ("Empty", "empty")]
 DECK_MODES = [("Toggle mute", "mute"), ("Volume up", "up"), ("Volume down", "down"),
@@ -2089,7 +2090,7 @@ STAT_LABEL = {"cpu": "CPU", "cpu_temp": "CPU TEMP", "ram": "RAM", "gpu": "GPU", 
 STAT_COLOR = {"cpu": (0.21, 0.68, 0.96), "cpu_temp": (1.0, 0.6, 0.25), "ram": (0.72, 0.5, 1.0),
               "gpu": (0.45, 0.85, 0.35), "gpu_temp": (1.0, 0.6, 0.25), "vram": (0.45, 0.85, 0.35),
               "net_down": (0.3, 0.85, 0.85), "net_up": (0.95, 0.75, 0.3), "disk": (0.8, 0.8, 0.8),
-              "clock": (0.9, 0.9, 0.9)}
+              "clock": (0.9, 0.9, 0.9), "claude": (0.85, 0.47, 0.34)}
 MEDIA_MODES = [("Play / pause", "playpause"), ("Next track", "next"), ("Previous track", "previous"),
                ("Stop", "stop")]
 PAGE_MODES = [("Next page", "next"), ("Previous page", "prev"), ("Go to page…", "goto")]
@@ -2528,6 +2529,9 @@ def _deck_view(key, st, deck):
         return {"kind": "stat", "stat": s, "lines": [STAT_LABEL.get(s, s.upper())],
                 "value": val["value"], "sub": val["sub"], "frac": val["frac"],
                 "hist": tuple(deck.win.stats.hist.get(s, ()))}
+    if act == "claude":                       # drawn like a stat key: label, percent used, reset time, graph
+        lim = key.get("limit") or amx_claude.DEFAULT
+        return dict(deck.win.claude.view(lim), kind="stat", stat="claude", lines=[amx_claude.key_label(lim)])
     if act == "media":
         mode = key.get("mode") or "playpause"
         info = deck.win.media.info
@@ -3441,6 +3445,8 @@ class DeckView(Gtk.Box):
                 self.app.control.command(msg)
         elif ticks:
             return
+        elif act == "claude":
+            self.win.claude.refresh_soon()
         elif act == "page":
             mode, cur = key.get("mode") or "next", self.d["page"]
             self.go({"next": cur + 1, "prev": cur - 1}.get(mode, int(key.get("page") or 0)))
@@ -3512,6 +3518,7 @@ class DeckView(Gtk.Box):
                                 "scope": "master", "mode": "mute", "step": 5},
                     "mix": {"mix": cfg["mixes"][0]["id"] if cfg["mixes"] else None, "mode": "mute", "step": 5},
                     "system": {"mode": "toggle"}, "window": {"mode": "toggle"}, "stat": {"stat": "cpu"},
+                    "claude": {"limit": amx_claude.DEFAULT},
                     "media": {"mode": "playpause"}, "page": {"mode": "next"}, "app": {"app": None},
                     "url": {"url": ""}, "command": {"command": ""},
                     "sound": {"sound": next((x["id"] for x in self.app.board.board["sounds"]), None),
@@ -3552,6 +3559,16 @@ class DeckView(Gtk.Box):
                                           k.get("mode") or "toggle", lambda v: update(mode=v)))
             if act == "stat":
                 row("Show", dropdown(STATS, k.get("stat") or "cpu", lambda v: update(stat=v)))
+            if act == "claude":
+                opts = self.win.claude.options()
+                lim = k.get("limit") or amx_claude.DEFAULT
+                if lim not in [v for _l, v in opts]:        # a limit this account no longer reports
+                    opts.append((amx_claude.key_label(lim).title(), lim))
+                row("Show", dropdown(opts, lim, lambda v: update(limit=v)))
+                box.append(Gtk.Label(label="How much of your Claude plan's limit is used and when it resets, "
+                                           "read with the Claude Code sign-in on this computer. Press the "
+                                           "key to refresh.",
+                                     wrap=True, xalign=0, css_classes=["sub"]))
             if act == "media":
                 row("Key press", dropdown(MEDIA_MODES, k.get("mode") or "playpause",
                                           lambda v: update(mode=v)))
@@ -3683,7 +3700,7 @@ class DeckView(Gtk.Box):
                     sb.connect("clicked", lambda _b, hexc=hexc: (update(color=hexc), fill()))
                     swr.append(sb)
                 row("Color", swr)
-                if act == "stat":
+                if act in ("stat", "claude"):
                     box.append(Gtk.Label(label="On stat keys the color tints the label and graph, "
                                                "and an image sits behind the numbers.",
                                          wrap=True, xalign=0, css_classes=["sub"]))
@@ -3765,6 +3782,7 @@ class MixerWindow(Adw.ApplicationWindow):
         self.decks, self._deck_win, self._deck_n = [], None, 0
         self.soundboards, self._sb_win = [], None
         self.stats, self.media = SysStats(), Media()
+        self.claude = amx_claude.Usage()
 
         tv = Adw.ToolbarView()
         self._toasts = Adw.ToastOverlay()
@@ -4216,6 +4234,8 @@ class MixerWindow(Adw.ApplicationWindow):
         visible = [d for d in self.decks if d.get_mapped()]
         if any(d.uses(("stat",)) for d in visible):
             self.stats.sample()
+        if any(d.uses(("claude",)) for d in visible):
+            self.claude.tick()            # reads in the background, every few minutes at most
         if any(d.uses(("media",)) for d in visible):
             self.media.refresh()
         if visible:
