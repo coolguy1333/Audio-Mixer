@@ -1,5 +1,45 @@
 # Changelog
 
+## [2.1.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.3...v2.1.0) (2026-12-21)
+
+
+### Features
+
+* a Claude usage deck key (5-hour, weekly and per-model limits) ([62520df](https://github.com/coolguy1333/Audio-Mixer/commit/62520df59eb40fb23a8f61aa30a5606f41ee1640))
+* Claude usage deck key, plus bug, security and visual fixes from a full review ([8512c45](https://github.com/coolguy1333/Audio-Mixer/commit/8512c4500adab3029ba5f9ec6a2751ee7a56f4c9))
+
+
+### Bug Fixes
+
+* a link that redirects to this computer or the LAN is refused before yt-dlp gets it ([bfd1acc](https://github.com/coolguy1333/Audio-Mixer/commit/bfd1accd053d48a75fdc68d5984800b5cbc3e474))
+* a profile without mixes is refused instead of wiping the settings at the next start ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* an imported profile or configuration can no longer run commands through effect ids ([7b70d6c](https://github.com/coolguy1333/Audio-Mixer/commit/7b70d6c69d7140b7043e882e4832497882d48942))
+* ctl fx-set finds rack units by their title, and sound ids win over names ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* damaged effect settings no longer crash the mixer ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* exciter and bass enhancer can't push loud audio past full scale ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* importing a configuration can't leave a microphone muted for every app ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* importing a configuration shows the commands its deck keys would run and can leave them out ([7b70d6c](https://github.com/coolguy1333/Audio-Mixer/commit/7b70d6c69d7140b7043e882e4832497882d48942))
+* latency choices fit in the settings row, and frequencies read kHz ([91246f3](https://github.com/coolguy1333/Audio-Mixer/commit/91246f3e24fb695939baa79f5ce6ba584ad56593))
+* limiter and maximizer no longer duck the sound when switched back on ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* noise suppression works on servers that don't run at 48 kHz ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* one long sound name no longer makes every soundboard pad full width ([91246f3](https://github.com/coolguy1333/Audio-Mixer/commit/91246f3e24fb695939baa79f5ce6ba584ad56593))
+* renaming a profile keeps the deck keys that switch to it ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* reverb no longer replays an old tail on the right side when switched back on ([ce062f4](https://github.com/coolguy1333/Audio-Mixer/commit/ce062f48b9f1d3dc26cc309423d9186b1b25a0a0))
+* the Advanced EQ graph no longer has a line through its band dots ([91246f3](https://github.com/coolguy1333/Audio-Mixer/commit/91246f3e24fb695939baa79f5ce6ba584ad56593))
+* the always-on-top button has an icon in every icon theme ([91246f3](https://github.com/coolguy1333/Audio-Mixer/commit/91246f3e24fb695939baa79f5ce6ba584ad56593))
+* the mouse wheel scrolls the page instead of changing the sliders it passes over ([91246f3](https://github.com/coolguy1333/Audio-Mixer/commit/91246f3e24fb695939baa79f5ce6ba584ad56593))
+* typing in the theme list filters it ([91246f3](https://github.com/coolguy1333/Audio-Mixer/commit/91246f3e24fb695939baa79f5ce6ba584ad56593))
+* **windows:** a settings file of the wrong shape no longer stops the app from starting ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** a trim handle that is held still no longer snaps back ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** adding a long sound no longer holds up hotkeys ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** closing a dialog stops a hotkey recording, and a quick rename is no longer lost ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** files over the size limit get a clear message instead of a broken connection ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** phone link, QR code and second start use the port really in use ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** restoring a backup keeps sound ids and colors, and its hotkeys work right away ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** System default in both output lists no longer plays every sound twice ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+* **windows:** the sound id on a pad is no longer cut off by a long name ([91246f3](https://github.com/coolguy1333/Audio-Mixer/commit/91246f3e24fb695939baa79f5ce6ba584ad56593))
+* **windows:** unreadable sound files aren't decoded again and again ([b402540](https://github.com/coolguy1333/Audio-Mixer/commit/b4025401b122ad3265da5dede14f6b595ed473ea))
+
 ## [2.0.3](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.2...v2.0.3) (2026-12-20)
 
 
