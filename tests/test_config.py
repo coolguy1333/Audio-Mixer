@@ -56,3 +56,70 @@ class RemovedFeatures(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DamagedAndImported(unittest.TestCase):
+    """Settings that are valid JSON but the wrong shape, and profiles from files."""
+
+    def setUp(self):
+        from test_security import _extras
+        import amx_effects
+        self.ext, self.fx = _extras(), amx_effects
+
+    def test_damaged_effect_settings_start_over(self):
+        for fx in ("x", [], {"gate": []}, {"eq": "x"}, {"rack": [{"type": ["overdrive"]}, {"type": {}}]},
+                   {"gate": "on", "rack": "x"}):
+            ch = {"id": "a", "name": "Mic", "type": "hw", "fx": fx}
+            self.assertFalse(self.fx.active(ch), fx)
+            self.assertIsInstance(self.fx.nodes(ch), list)
+            self.assertEqual(self.fx.fx_of(ch)["rack"], [])
+
+    def test_noise_suppression_chain_runs_at_48k(self):
+        ch = {"id": "a", "name": "Mic", "type": "hw", "fx": {"denoise": {"on": True}}}
+        self.assertIn("audio.rate = 48000", self.fx.make_conf("ca-1", self.fx.nodes(ch), "src", False, "Mic"))
+        ch = {"id": "a", "name": "Mic", "type": "hw", "fx": {"gate": {"on": True}}}
+        self.assertNotIn("audio.rate", self.fx.make_conf("ca-1", self.fx.nodes(ch), "src", False, "Mic"))
+
+    def test_profile_without_a_mix_is_refused(self):
+        cfg = old_config()
+        self.assertFalse(self.ext.switch_profile(cfg, "Gaming"))         # its mixes list is empty
+        self.assertFalse(self.ext.switch_profile(cfg, "Broken"))
+        self.assertEqual(len(cfg["mixes"]), 1)
+        ok = {"channels": [{"id": "c9", "name": "Chat"}], "mixes": [{"id": "m9", "name": "Stream"}]}
+        self.assertTrue(self.ext.profile_ok(ok))
+        self.assertTrue(self.ext.profile_ok({"channels": []}))             # no mixes stored: they stay
+        for bad in (None, [], {"channels": "x", "mixes": ok["mixes"]}, {"channels": [3], "mixes": ok["mixes"]},
+                    {"channels": [], "mixes": []}, {"channels": [], "mixes": [{"name": "no id"}]}):
+            self.assertFalse(self.ext.profile_ok(bad), bad)
+        cfg["profiles"]["Stream"] = ok
+        self.assertTrue(self.ext.switch_profile(cfg, "Stream"))
+        self.assertEqual(cfg["mixes"][0]["id"], "m9")
+
+    def test_renaming_a_profile_keeps_its_deck_keys(self):
+        cfg = {"profiles": {"Gaming": {"channels": []}, "Work": {"channels": []}}, "profile": "Gaming",
+               "deck": {"pages": [{"keys": {"0,0": {"action": "profile", "profile": "Gaming"},
+                                            "0,1": {"action": "profile", "profile": "Work"}}}, "junk"]}}
+        self.assertFalse(self.ext.rename_profile(cfg, "Gaming", "Work"))    # taken
+        self.assertFalse(self.ext.rename_profile(cfg, "Gaming", ""))
+        self.assertTrue(self.ext.rename_profile(cfg, "Gaming", "Play"))
+        keys = cfg["deck"]["pages"][0]["keys"]
+        self.assertEqual((keys["0,0"]["profile"], keys["0,1"]["profile"], cfg["profile"]), ("Play", "Work", "Play"))
+        self.assertEqual(sorted(cfg["profiles"]), ["Play", "Work"])
+
+
+@unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
+class LoadConfig(unittest.TestCase):
+    def test_no_mixes_gets_one_instead_of_a_fresh_setup(self):
+        import json
+        import tempfile
+        from unittest import mock
+        import audio_mixer
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "config.json")
+            with open(path, "w") as f:
+                json.dump({"channels": [{"id": "c1", "name": "Keys", "type": "virtual"}], "mixes": [],
+                           "theme": "breeze"}, f)
+            with mock.patch.object(audio_mixer, "CONF", path):
+                cfg = audio_mixer.load_config()
+            self.assertEqual((len(cfg["mixes"]), cfg["theme"], cfg["channels"][0]["name"]), (1, "breeze", "Keys"))
+            self.assertEqual(os.listdir(tmp), ["config.json"])               # not moved aside as broken

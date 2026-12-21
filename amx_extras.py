@@ -140,7 +140,9 @@ class Soundboard:
 
     def sound(self, sid):
         sid = str(sid)
-        return next((s for s in self.board["sounds"] if s["id"] == sid or s["name"].lower() == sid.lower()), None)
+        sounds = self.board["sounds"]            # an id wins over another pad that happens to be named like it
+        return (next((s for s in sounds if s["id"] == sid), None)
+                or next((s for s in sounds if s["name"].lower() == sid.lower()), None))
 
     # ---- audio data
     @staticmethod
@@ -1239,9 +1241,34 @@ def save_profile(cfg, name):
     cfg["profile"] = name
 
 
+def profile_ok(p):
+    """Whether a stored or imported profile can be switched to: channels and mixes are lists of
+    entries, with at least one mix (a mixer without a mix can't be used, or loaded again)."""
+    def entries(v):
+        return isinstance(v, list) and all(isinstance(x, dict) and x.get("id") and "name" in x for x in v)
+    if not isinstance(p, dict) or not entries(p.get("channels")):
+        return False
+    return "mixes" not in p or (entries(p["mixes"]) and bool(p["mixes"]))     # none stored: the mixes stay
+
+
+def rename_profile(cfg, old, new):
+    """Rename a profile, and the deck keys that switch to it. False when it can't be done."""
+    if not new or new == old or new in profiles(cfg) or old not in profiles(cfg):
+        return False
+    profiles(cfg)[new] = profiles(cfg).pop(old)
+    if cfg.get("profile") == old:
+        cfg["profile"] = new
+    deck = cfg.get("deck") if isinstance(cfg.get("deck"), dict) else {}
+    for page in deck.get("pages") or []:
+        for key in (page.get("keys") or {}).values() if isinstance(page, dict) else ():
+            if isinstance(key, dict) and key.get("action") == "profile" and key.get("profile") == old:
+                key["profile"] = new
+    return True
+
+
 def switch_profile(cfg, name):
     p = profiles(cfg).get(name)
-    if not p:
+    if not profile_ok(p):
         return False
     cur = cfg.get("profile")
     if cur and cur in profiles(cfg):          # remember the edits made to the profile we leave
@@ -1633,11 +1660,9 @@ class SettingsPage(Gtk.Box):
 
             def rename(e, n=name, pop=pop):
                 new = e.get_text().strip()
-                if new and new != n and new not in profiles(cfg):
-                    profiles(cfg)[new] = profiles(cfg).pop(n)
-                    if cfg.get("profile") == n:
-                        cfg["profile"] = new
+                if rename_profile(cfg, n, new):
                     win.changed()
+                    win.deck_layout_changed()
                 pop.popdown()
                 GLib.idle_add(lambda: (self.rebuild(), False)[1])
             ent.connect("activate", rename)
@@ -1678,7 +1703,7 @@ class SettingsPage(Gtk.Box):
                     with open(path) as f:
                         d = json.load(f)
                     n, data = d["audio_mixer_profile"], d["data"]
-                    if not isinstance(data, dict) or "channels" not in data:
+                    if not isinstance(n, str) or not n.strip() or not profile_ok(data):
                         raise ValueError
                 except (OSError, ValueError, KeyError, TypeError):
                     win.toast("That file isn't an Audio Mixer profile")

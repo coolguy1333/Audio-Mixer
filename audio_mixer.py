@@ -1357,6 +1357,10 @@ def load_config():
     try:
         with open(CONF) as f:
             cfg = json.load(f)
+        if isinstance(cfg, dict) and isinstance(cfg.get("channels"), list) and cfg.get("mixes") == []:
+            # channels but no mix (a profile without mixes was switched to): give it one mix back
+            # instead of treating the whole file, with every other setting, as unreadable
+            cfg["mixes"] = [{"id": "m1", "name": "My Mix", "outputs": [], "levels": {}}]
         if isinstance(cfg, dict) and cfg.get("channels") is not None and cfg.get("mixes"):
             return normalize(cfg)
         problem = "it has no channels or mixes"
@@ -4093,8 +4097,12 @@ class MixerWindow(Adw.ApplicationWindow):
         except (KeyError, TypeError, AttributeError):
             self.toast("That configuration is damaged")
             return
+        # The microphones this mixer has muted for every app are this session's state, not the file's:
+        # without the list they would stay muted for good (only listed ones are ever unmuted).
+        ours = list(self.cfg.get("_hw_muted") or [])
         self.cfg.clear()
         self.cfg.update(new)
+        self.cfg["_hw_muted"] = ours
         normalize_deck(self.cfg)
         self.structure_changed()
         self.deck_layout_changed()
@@ -5705,7 +5713,7 @@ def ctl_main(args):
             msg = {"cmd": "fx", "target": a[1], ("rack" if rack else "effect"): a[2],
                    "on": onoff(a[3] if len(a) > 3 else None)}
         elif c == "fx-set":
-            rack = a[2].lower() in fxm.RACK
+            rack = a[2].lower() in fxm.RACK or a[2].lower() in {d["title"].lower() for d in fxm.RACK.values()}
             msg = {"cmd": "fx", "target": a[1], ("rack" if rack else "effect"): a[2], "param": a[3],
                    "value": float(a[4])}
         elif c == "mute":

@@ -8,6 +8,7 @@
  * (without RNNoise:  add -DAMX_NO_RNNOISE and drop -lrnnoise)
  */
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef __SSE__
@@ -55,7 +56,7 @@ typedef struct _LADSPA_Descriptor {
 
 /* ------------------------------------------------------------------ helpers */
 #define MAXC 48
-#define MAXBUF 16
+#define MAXBUF 32             /* the reverb is the largest user: 26 */
 #define CHUNK 1024
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -128,6 +129,7 @@ struct inst {
 static float *ibuf(inst_t *I, size_t n) {   /* zeroed buffer, freed and cleared with the instance */
     float *p = calloc(n, sizeof(float));
     if (I->nbuf < MAXBUF) { I->buf[I->nbuf] = p; I->bufn[I->nbuf++] = n; }
+    else fprintf(stderr, "amx_fx: %s needs more than MAXBUF buffers\n", I->d->label);  /* raise MAXBUF */
     return p;
 }
 
@@ -393,10 +395,12 @@ static void lim_init(inst_t *I) {
     S->d[1] = ibuf(I, S->L);
     S->qn = S->L + 2;
     S->qi = calloc(S->qn, sizeof(unsigned));
-    S->qv = ibuf(I, S->qn);
+    /* Not an ibuf: clearing the queue's values on re-enable while its positions and times stay
+     * would read as "full cut wanted" for the whole window, ducking the sound by ~18 dB. */
+    S->qv = calloc(S->qn, sizeof(float));
     S->g = 1.f;
 }
-static void lim_fini(inst_t *I) { free(((lim_t *)I->st)->qi); }
+static void lim_fini(inst_t *I) { lim_t *S = I->st; free(S->qi); free(S->qv); }
 static void lim_run(inst_t *I, float *const in[2], float *out[2], unsigned n) {
     lim_t *S = I->st;
     float ceil_ = db2lin(I->c[1]), rt = tc(I->c[2], I->sr), at = tc(LIM_LA_MS * 0.2f, I->sr);
@@ -919,6 +923,9 @@ static const float agc_cr[][3] = {{0, 1, 0}, {-36, -6, -18}, {0, 30, 12}, {0, 30
 /* ---- harmonic generators: bass enhancer and exciter */
 typedef struct { bq_t band[2], strip[2], dc; } harm_t;
 static inline float lo_sat(float x, float drv) { return x - tanhf(x * drv) / drv; }
+/* What the generators add is kept within +-0.25 (x4 x Amount later): untouched at normal levels, but a
+ * loud input can't come out louder than full scale just because the enhancer is on. */
+static inline float harm_bound(float h) { return 0.25f * tanhf(4.f * h); }
 static void bassenh_run(inst_t *I, float *const in[2], float *out[2], unsigned n) {
     harm_t *S = I->st;
     float amt = I->c[1], f = I->c[2], drv = 1.f + I->c[3] * 3.f, fl = I->c[4];
@@ -929,7 +936,7 @@ static void bassenh_run(inst_t *I, float *const in[2], float *out[2], unsigned n
         for (int c = 0; c < 2; c++) {
             float lo = bq_run(&S->band[1], c, bq_run(&S->band[0], c, in[c][i]));
             /* only what the saturation adds (odd + even harmonics), never the clean signal */
-            float h = lo_sat(lo, drv) + 0.5f * drv * lo * lo;
+            float h = harm_bound(lo_sat(lo, drv) + 0.5f * drv * lo * lo);
             h = bq_run(&S->dc, c, h);
             float gen = fl > 0.5f ? h : bq_run(&S->strip[1], c, bq_run(&S->strip[0], c, h));
             out[c][i] = in[c][i] + gen * amt * 4.f;
@@ -946,7 +953,7 @@ static void exciter_run(inst_t *I, float *const in[2], float *out[2], unsigned n
     for (unsigned i = 0; i < n; i++)
         for (int c = 0; c < 2; c++) {
             float hi = bq_run(&S->band[1], c, bq_run(&S->band[0], c, in[c][i]));
-            float h = (lo_sat(hi, drv)) + 0.5f * drv * hi * hi;       /* odd + even harmonics only */
+            float h = harm_bound(lo_sat(hi, drv) + 0.5f * drv * hi * hi);   /* odd + even harmonics only */
             h = bq_run(&S->strip[1], c, bq_run(&S->strip[0], c, h));
             out[c][i] = in[c][i] + h * amt * 4.f;
         }

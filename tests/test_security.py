@@ -244,7 +244,6 @@ def _extras():
     return test_sounds._import_extras()
 
 
-@unittest.skipIf(sys.platform == "win32", "the Linux mixer's soundboard")
 class ImportedConfigs(unittest.TestCase):
     """An imported profile or configuration is someone else's text: none of it may reach the generated
     PipeWire config unquoted, and deck keys that run commands are found before it is loaded."""
@@ -296,6 +295,7 @@ class ImportedConfigs(unittest.TestCase):
             self.assertEqual(amx_system.deck_commands(junk), [])
 
 
+@unittest.skipIf(sys.platform == "win32", "the Linux mixer's soundboard")
 class BackupImport(unittest.TestCase):
     def setUp(self):
         self.ext = _extras()
