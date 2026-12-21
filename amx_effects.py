@@ -16,6 +16,7 @@ import ctypes
 import json
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -325,11 +326,16 @@ def fx_of(obj):
         if not isinstance(rack, list):
             rack = fx["rack"] = []
         rack[:] = [m for m in rack if isinstance(m, dict) and m.get("type") in RACK]
+        seen = set()
         for m in rack:
             if not isinstance(m.get("p"), dict):
                 m["p"] = {}
             d = RACK.get(m.get("type"))
-            m.setdefault("uid", os.urandom(3).hex())
+            # The uid becomes a node name in the generated PipeWire config: only ever our own hex ids,
+            # never text from an imported profile or configuration.
+            if not (isinstance(m.get("uid"), str) and _UID_RE.fullmatch(m["uid"])) or m["uid"] in seen:
+                m["uid"] = os.urandom(3).hex()
+            seen.add(m["uid"])
             m.setdefault("on", True)
             ps = m.setdefault("p", {})
             for p in (d["params"] if d else []):
@@ -402,8 +408,15 @@ def shape(obj):
     return tuple((n, l) for n, l, _c in nodes(obj))
 
 
+_UID_RE = re.compile(r"[0-9a-f]{1,16}")
+_NAME_RE = re.compile(r"[A-Za-z0-9_]+")
+
+
 def _q(s):
-    return '"' + str(s).replace("\\", "").replace('"', "'") + '"'
+    """A quoted string for the PipeWire config. Quotes, backslashes and control characters (line breaks)
+    can't end the string or start a new line."""
+    s = "".join(ch for ch in str(s) if ch >= " " and ch != "\x7f")
+    return '"' + s.replace("\\", "").replace('"', "'") + '"'
 
 
 def make_conf(tag, nds, target, capture_sink, desc, mono=False):
@@ -412,6 +425,11 @@ def make_conf(tag, nds, target, capture_sink, desc, mono=False):
     captures it as MONO and a splitter feeds it to both inputs of the first effect. The
     splitter also gives back the 6 dB that PipeWire drops when converting AUX0 to MONO."""
     lines = []
+    for n, label, _c in nds:       # written unquoted below: plain identifiers only
+        if not (_NAME_RE.fullmatch(str(n)) and _NAME_RE.fullmatch(str(label))):
+            raise ValueError(f"unsafe effect node name: {n!r} / {label!r}")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", str(tag)):
+        raise ValueError(f"unsafe effect chain tag: {tag!r}")
     for n, label, c in nds:
         ctl = " ".join(f"{_q(k)} = {v:.6g}" for k, v in c.items())
         lines.append(f"          {{ type = ladspa name = {n} plugin = {_q(FX_SO)} label = {label} "

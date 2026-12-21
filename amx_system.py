@@ -37,6 +37,47 @@ def runtime_dir():
             or tempfile.mkdtemp(prefix="audio-mixer-"))
 
 
+# --------------------------------------------------------------------------- deck keys that run commands
+def _deck_keys(cfg):
+    deck = cfg.get("deck") if isinstance(cfg, dict) else None
+    if not isinstance(deck, dict):
+        return
+    pages = deck.get("pages") if isinstance(deck.get("pages"), list) else []
+    for page in pages:
+        keys = page.get("keys") if isinstance(page, dict) else None
+        if isinstance(keys, dict):
+            yield from ((keys, k) for k in list(keys))
+    old = deck.get("keys")                       # the older single-grid layout
+    if isinstance(old, list):
+        yield from ((old, i) for i in range(len(old)))
+
+
+def deck_commands(cfg):
+    """The shell commands that deck keys in a configuration would run, in deck order. An imported
+    configuration is shown these before it is loaded: a key can carry any label and picture, so the
+    command behind it isn't visible on the deck."""
+    out = []
+    for holder, k in _deck_keys(cfg):
+        key = holder[k]
+        if isinstance(key, dict) and key.get("action") == "command" and key.get("command"):
+            out.append(str(key["command"]))
+    return out
+
+
+def strip_deck_commands(cfg):
+    """Empty every deck key that runs a command. Returns how many were removed."""
+    n = 0
+    for holder, k in _deck_keys(cfg):
+        key = holder[k]
+        if isinstance(key, dict) and key.get("action") == "command":
+            if isinstance(holder, dict):
+                del holder[k]
+            else:
+                holder[k] = None
+            n += 1
+    return n
+
+
 # --------------------------------------------------------------------------- window flags without KWin
 def wmctrl_commands(caption, skip_taskbar=None, keep_above=None):
     """wmctrl commands that set these flags on the window titled caption (X11 desktops other than KDE)."""
