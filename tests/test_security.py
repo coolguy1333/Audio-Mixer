@@ -401,6 +401,19 @@ class PublicOnlyDownloads(unittest.TestCase):
             with self.assertRaises(amx_sounds.SourceError):
                 amx_sounds.fetch(self.base + "/go", public_only=True)
 
+    def test_redirects_never_reach_ytdlp(self):
+        """yt-dlp does its own requests: a link that redirects to this computer is refused before it runs."""
+        real = amx_sounds._public_addrs
+        allow = lambda host, port: [host] if host == "127.0.0.1" else real(host, port)   # noqa: E731
+        with mock.patch.object(amx_sounds, "_public_addrs", allow), \
+                mock.patch.object(amx_sounds, "have_ytdlp", lambda: True), \
+                mock.patch.object(amx_sounds.subprocess, "run") as run:
+            with self.assertRaises(amx_sounds.SourceError):
+                amx_sounds.fetch("ytdlp:" + self.base + "/go", public_only=True)
+            with self.assertRaises(amx_sounds.SourceError):
+                amx_sounds.resolve_link(self.base + "/go", 1, {"public_only": True})
+            run.assert_not_called()
+
 
 # --------------------------------------------------------------------------- OpenDeck property inspector
 @unittest.skipUnless(shutil.which("node"), "needs node")
