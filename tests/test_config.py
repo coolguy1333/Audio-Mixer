@@ -77,8 +77,8 @@ class DamagedAndImported(unittest.TestCase):
     def test_noise_suppression_chain_runs_at_48k(self):
         ch = {"id": "a", "name": "Mic", "type": "hw", "fx": {"denoise": {"on": True}}}
         self.assertIn("audio.rate = 48000", self.fx.make_conf("ca-1", self.fx.nodes(ch), "src", False, "Mic"))
-        ch = {"id": "a", "name": "Mic", "type": "hw", "fx": {"gate": {"on": True}}}
-        self.assertNotIn("audio.rate", self.fx.make_conf("ca-1", self.fx.nodes(ch), "src", False, "Mic"))
+        nds = [n for n in self.fx.nodes(ch) if n[1] != "amx_denoise"]       # e.g. a mix: no suppression in it
+        self.assertNotIn("audio.rate", self.fx.make_conf("ca-1", nds, "src", False, "Mic"))
 
     def test_profile_without_a_mix_is_refused(self):
         cfg = old_config()
