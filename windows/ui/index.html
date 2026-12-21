@@ -377,14 +377,17 @@ function comboFromEvent(e) {
   const m = []; if (e.ctrlKey) m.push("<ctrl>"); if (e.altKey) m.push("<alt>"); if (e.shiftKey) m.push("<shift>"); if (e.metaKey) m.push("<cmd>");
   return [...m, k].join("+");
 }
+let cancelRecord = null;        // stops a hotkey recording that is waiting for keys (its dialog was closed)
 function recordHotkey(btn, done) {
+  if (cancelRecord) cancelRecord();
   btn.textContent = "Press the keys…"; btn.classList.add("primary");
   const on = (e) => {
     e.preventDefault(); e.stopPropagation();
     if (e.key === "Escape" && !e.ctrlKey && !e.altKey) { finish(undefined); return; }
     const c = comboFromEvent(e); if (c) finish(c);
   };
-  function finish(c) { window.removeEventListener("keydown", on, true); btn.classList.remove("primary"); done(c); }
+  function finish(c) { window.removeEventListener("keydown", on, true); btn.classList.remove("primary"); cancelRecord = null; done(c); }
+  cancelRecord = () => { window.removeEventListener("keydown", on, true); btn.classList.remove("primary"); cancelRecord = null; };
   window.addEventListener("keydown", on, true);
 }
 
@@ -409,6 +412,7 @@ darkQuery.addEventListener("change", () => {          // Windows switched light/
 
 async function refresh() {
   try { S = await api("state"); } catch (e) { return; }
+  if (trimDrag) { const s = cur(); if (s) { s.start = trimDrag.start; s.end = trimDrag.end; } }   // a trim being dragged wins
   applyLook();
   renderAlerts(); if (!MINI) renderBar(); else renderMini(); renderGrid();
   if (editing) drawEdit();
@@ -547,8 +551,10 @@ async function upload(files) {
   let added = 0, skipped = [], errors = [];
   toast(`Adding ${files.length} file${files.length > 1 ? "s" : ""}…`);
   for (const f of files) {
-    const r = await api("upload", undefined, { name: f.name, data: f });
-    if (!r.ok) errors.push(r.error); else if (r.sound) added++; else skipped.push(...(r.skipped || [f.name]));
+    let r;
+    try { r = await api("upload", undefined, { name: f.name, data: f }); }
+    catch (e) { r = { ok: false, error: `${f.name}: couldn't be sent` }; }
+    if (!r.ok) errors.push(r.error || `${f.name}: couldn't be added`); else if (r.sound) added++; else skipped.push(...(r.skipped || [f.name]));
   }
   await refresh();
   const msg = [added ? `Added ${added}` : "", skipped.length ? `already on the board: ${skipped.slice(0, 2).join(", ")}${skipped.length > 2 ? "…" : ""}` : "", errors.length ? errors[0] : ""].filter(Boolean).join(" · ");
@@ -606,16 +612,26 @@ function openEdit(id) {
   $("eLink").append("Stream Deck / script link: ", el("code", { class: "url", text: `${location.origin}/api/toggle/${s.id}?t=${TOKEN}` }));
   $("dEdit").showModal(); requestAnimationFrame(drawEdit);
 }
-$("dEdit").addEventListener("close", () => { editing = null; refresh(); });
+$("dEdit").addEventListener("close", () => {
+  clearTimeout(nameTimer); if (nameSave) nameSave();
+  if (cancelRecord) cancelRecord();
+  trimDrag = null; editing = null; refresh();
+});
+$("dSet").addEventListener("close", () => { if (cancelRecord) { cancelRecord(); fillSettings(); } });
 function drawEdit() {
   const s = cur(); if (!s) return;
   const end = s.end == null ? s.dur : s.end;
   $("eInfo").textContent = `Id ${s.id} · plays ${fmt(s.start)} – ${fmt(end)} of ${fmt(s.dur)} · drag the yellow handles to trim`;
   drawWave($("eWave"), s, true);
 }
-function save(d) { return api("sound/" + editing, d).then(refresh); }
-let nameTimer;
-$("eName").addEventListener("input", (e) => { clearTimeout(nameTimer); nameTimer = setTimeout(() => e.target.value.trim() && save({ name: e.target.value.trim() }), 300); });
+function save(d, id = editing) { return id == null ? Promise.resolve() : api("sound/" + id, d).then(refresh); }
+let nameTimer, nameSave = null;        // a typed name waits 300 ms; closing the editor saves it right away
+$("eName").addEventListener("input", (e) => {
+  const id = editing, v = e.target.value.trim();
+  clearTimeout(nameTimer);
+  nameSave = v ? () => { nameSave = null; return save({ name: v }, id); } : null;
+  nameTimer = setTimeout(() => nameSave && nameSave(), 300);
+});
 $("eVol").addEventListener("input", (e) => { $("eVolV").textContent = e.target.value + "%"; });
 $("eVol").addEventListener("change", (e) => save({ vol: +e.target.value }));
 $("ePlay").onclick = () => play(editing);
@@ -627,23 +643,33 @@ $("eDelete").onclick = async () => {
   const s = cur(); if (!s || !confirm(`Delete “${s.name}”?`)) return;
   await api("delete/" + s.id, {}); delete peaks[s.id]; $("dEdit").close(); toast(`Deleted “${s.name}”`);
 };
+let trimDrag = null;                     // {start, end} while a trim handle is held: refresh() must not undo it
 (() => {                                 // trim handles
   const cv = $("eWave"); let which = null;
   const t = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
   cv.addEventListener("pointerdown", (e) => {
     const s = cur(); if (!s) return;
     const x = t(e), a = s.start / s.dur, b = (s.end == null ? s.dur : s.end) / s.dur;
-    which = Math.abs(x - a) <= Math.abs(x - b) ? "start" : "end"; cv.setPointerCapture(e.pointerId); move(e);
+    which = Math.abs(x - a) <= Math.abs(x - b) ? "start" : "end"; cv.setPointerCapture(e.pointerId);
+    trimDrag = { start: s.start, end: s.end }; move(e);
   });
   function move(e) {
     const s = cur(); if (!which || !s) return;
     const v = t(e) * s.dur;
-    if (which === "start") s.start = Math.min(v, (s.end == null ? s.dur : s.end) - 0.01);
-    else s.end = Math.max(v, s.start + 0.01);
+    if (!trimDrag) return;
+    if (which === "start") trimDrag.start = Math.max(0, Math.min(v, (trimDrag.end == null ? s.dur : trimDrag.end) - 0.01));
+    else trimDrag.end = Math.max(v, trimDrag.start + 0.01);
+    s.start = trimDrag.start; s.end = trimDrag.end;
     drawEdit();
   }
+  function drop(keep) {
+    const d = trimDrag; trimDrag = null;
+    if (which && d && keep) save({ start: d.start, end: d.end });
+    which = null;
+  }
   cv.addEventListener("pointermove", move);
-  cv.addEventListener("pointerup", () => { const s = cur(); if (which && s) save({ start: s.start, end: s.end }); which = null; });
+  cv.addEventListener("pointerup", () => drop(true));
+  cv.addEventListener("pointercancel", () => { drop(false); refresh(); });
 })();
 
 // ---------------------------------------------------------------- online sounds
@@ -780,8 +806,10 @@ $("sImport").onclick = () => $("sImportFile").click();
 $("sImportFile").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   toast("Importing…");
-  const r = await fetch("/api/import", { method: "POST", headers: { "X-Token": TOKEN }, body: f }).then(r => r.json());
-  toast(r.ok ? `Imported ${r.added} sound${r.added === 1 ? "" : "s"}${r.skipped ? ` (${r.skipped} already on the board)` : ""}` : r.error);
+  let r;
+  try { r = await fetch("/api/import", { method: "POST", headers: { "X-Token": TOKEN }, body: f }).then(r => r.json()); }
+  catch (err) { r = { ok: false, error: "The import couldn't be sent" }; }
+  toast(r.ok ? `Imported ${r.added} sound${r.added === 1 ? "" : "s"}${r.skipped ? ` (${r.skipped} already on the board)` : ""}` : (r.error || "The import failed"));
   refresh();
 };
 $("sFolder").onclick = () => window.pywebview.api.open_folder();

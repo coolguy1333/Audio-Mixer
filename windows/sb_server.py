@@ -61,6 +61,7 @@ class App:
         self.on_look = None             # the shell restyles its windows (title bar, Mica) when the look changes
         self.tray_ok = False
         self.notice = lib.problem
+        self.port = None                # the port actually served on (serve() sets it): the set one may be busy
 
     def state(self):
         lib, eng = self.lib, self.engine
@@ -84,7 +85,8 @@ class App:
                 "sources": [n for n, _f, _p in snd.SOURCES],
                 "placeholders": [p for _n, _f, p in snd.SOURCES],
                 "ffmpeg": bool(sb_library.ffmpeg_path()), "ytdlp": snd.have_ytdlp(),
-                "lan_urls": [f"http://{ip}:{c['port']}/?t={c['token']}" for ip in lan_ips()] if c.get("lan") else [],
+                "lan_urls": [f"http://{ip}:{self.port or c['port']}/?t={c['token']}" for ip in lan_ips()]
+                if c.get("lan") else [],
                 "data_dir": lib.home, "popout_on_top": bool(c.get("popout", {}).get("on_top"))}
 
     def settings(self, d):
@@ -189,7 +191,17 @@ def make_handler(app):
             if n < 0:                     # rfile.read(-1) would wait for the client to close the connection
                 raise ValueError("bad Content-Length")
             if n > limit:
-                raise ValueError("too large")
+                # Take the body anyway (up to a point), or the sender only sees a broken connection
+                # instead of this answer.
+                left = n if n <= 16 * limit else 0
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 1 << 16))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+                if left or n > 16 * limit:
+                    self.close_connection = True
+                raise ValueError(f"That file is too large (the limit is {limit >> 20 or 1} MB)")
             return self.rfile.read(n) if n else b""
 
         def _json(self):
@@ -300,6 +312,8 @@ def make_handler(app):
                     return self._send(200, {"ok": False, "error": "That file isn't a soundboard export"})
                 finally:
                     os.unlink(tmp)
+                if app.hotkeys:
+                    app.hotkeys.reload()               # the imported sounds' hotkeys work right away
                 return self._send(200, {"ok": True, "added": n, "skipped": len(skipped)})
             d = self._json()
             if p == "settings":
@@ -383,10 +397,16 @@ def serve(app, port):
         try:
             srv = _Server((host, p), make_handler(app))
             break
-        except OSError:
+        except (OSError, OverflowError, TypeError):   # in use, or a port number that can't be one
             if p == 0:
                 raise
     used = srv.server_address[1]
+    app.port = used
+    try:                                # where a second start looks for this one when the set port was busy
+        with open(os.path.join(app.lib.home, "port"), "w", encoding="utf-8") as f:
+            f.write(str(used))
+    except OSError:
+        pass
     if port and used != port:
         note = (f"Port {port} is in use by another program, so the soundboard is on port {used} this time: "
                 f"Stream Deck and script links that use {port} won't work until it's free.")

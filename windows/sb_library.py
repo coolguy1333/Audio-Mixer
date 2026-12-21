@@ -8,6 +8,7 @@ import json
 import math
 import os
 import random
+import re
 import secrets
 import shutil
 import subprocess
@@ -137,7 +138,7 @@ class Library:
         self.lock = threading.RLock()
         self.problem = None      # set by _load when the settings file was damaged
         self.cfg = self._load()
-        self._pcm = {}           # sid -> (key, array)
+        self._pcm = {}           # sid -> (key, array, or None when that file couldn't be decoded)
         self._peaks = {}         # sid -> (key, list)
         self.skipped = []
 
@@ -167,7 +168,30 @@ class Library:
             cfg["look"] = self.DEFAULTS["look"]
         if not isinstance(cfg.get("mica"), bool):           # "no" must not count as on
             cfg["mica"] = False
-        cfg.setdefault("sounds", [])
+        # Valid JSON of the wrong shape (hand-edited, half-synced) must not stop the app from starting:
+        # anything unusable goes back to its default, and sounds that can't be used are left out.
+        for k, kinds in (("volume", (int, float)), ("monitor_volume", (int, float)), ("mic_volume", (int, float)),
+                         ("web_source", (int,)), ("freesound_key", (str,))):
+            if not isinstance(cfg.get(k), kinds) or isinstance(cfg.get(k), bool):
+                cfg[k] = self.DEFAULTS[k]
+        if not isinstance(cfg.get("port"), int) or isinstance(cfg["port"], bool) or not 1024 <= cfg["port"] <= 65535:
+            cfg["port"] = self.DEFAULTS["port"]
+        if "popout" in cfg and not isinstance(cfg["popout"], dict):
+            del cfg["popout"]
+        sounds, seen = [], set()
+        for s in cfg.get("sounds") if isinstance(cfg.get("sounds"), list) else []:
+            if not isinstance(s, dict) or not isinstance(s.get("file"), str):
+                continue
+            sid = str(s.get("id") or "")
+            if not sid or sid in seen:
+                used = seen | {str(x.get("id")) for x in cfg["sounds"] if isinstance(x, dict)}
+                sid = next(str(i) for i in range(1000, 10000 + len(used)) if str(i) not in used)
+            seen.add(sid)
+            s["id"] = sid
+            if not isinstance(s.get("name"), str) or not s["name"].strip():
+                s["name"] = os.path.splitext(os.path.basename(s["file"]))[0] or "Sound"
+            sounds.append(s)
+        cfg["sounds"] = sounds
         new_token = not isinstance(cfg.get("token"), str) or len(cfg.get("token") or "") < 16
         if not isinstance(cfg.get("token"), str) or len(cfg["token"]) < 16:
             cfg["token"] = secrets.token_urlsafe(16)     # (a null or broken key would let anyone in)
@@ -198,7 +222,8 @@ class Library:
     def sound(self, sid):
         sid = str(sid)
         with self.lock:
-            return next((s for s in self.sounds if s["id"] == sid or s["name"].lower() == sid.lower()), None)
+            return (next((s for s in self.sounds if s["id"] == sid), None)        # an id wins over a name
+                    or next((s for s in self.sounds if s["name"].lower() == sid.lower()), None))
 
     # ---- adding / removing
     def new_id(self):
@@ -219,19 +244,29 @@ class Library:
     def has_src(self, url):
         return any(s.get("src") == url for s in self.sounds)
 
-    def add_file(self, path, name=None, src=None, skipped=None):
+    def add_file(self, path, name=None, src=None, skipped=None, sid=None):
         """Copy one file onto the board. Returns the new sound, or None when that audio is already there
         (its name goes to `skipped`, a list of the caller's own, or self.skipped without one).
+        sid: the id to give it when that id is free (a restored backup keeps its Stream Deck links).
         Raises DecodeError when it isn't playable audio."""
-        with self.lock:
-            dig = sha1_file(path)
+        dig = sha1_file(path)
+
+        def there():
             if dig in {self.digest(s) for s in self.sounds} or (src and self.has_src(src)):
                 (self.skipped if skipped is None else skipped).append(
                     name or os.path.splitext(os.path.basename(path))[0])
+                return True
+            return False
+        with self.lock:
+            if there():
                 return None
-            pcm = decode(path)                       # refuse files we can't play before copying them
-            if len(pcm) > MAX_SECONDS * RATE:
-                raise DecodeError("longer than 20 minutes")
+        # Decoding a long file takes a while: not under the lock, or every hotkey and pad waits for it.
+        pcm = decode(path)                           # refuse files we can't play before copying them
+        if len(pcm) > MAX_SECONDS * RATE:
+            raise DecodeError("longer than 20 minutes")
+        with self.lock:
+            if there():                              # the same file was added meanwhile
+                return None
             ext = os.path.splitext(path)[1].lower() or ".mp3"
             nm = (name or os.path.splitext(os.path.basename(path))[0]).strip() or "Sound"
             base = safe_name(nm)
@@ -241,7 +276,8 @@ class Library:
                 dest = os.path.join(self.sounds_dir, f"{base}-{k}{ext}")
                 k += 1
             shutil.copyfile(path, dest)
-            s = {"id": self.new_id(), "name": nm[:40], "file": dest, "start": 0.0, "end": None, "vol": 100,
+            s = {"id": sid if sid and sid not in {x["id"] for x in self.sounds} else self.new_id(),
+                 "name": nm[:40], "file": dest, "start": 0.0, "end": None, "vol": 100,
                  "sha1": dig, "hotkey": None, "color": None}
             if src:
                 s["src"] = src
@@ -326,7 +362,7 @@ class Library:
         try:
             a = decode(s["file"])
         except DecodeError:
-            return None
+            a = None                 # remembered too: the page asks several times a second
         self._pcm[s["id"]] = (key, a)
         return a
 
@@ -411,7 +447,9 @@ class Library:
                 try:
                     with z.open(arc) as src, os.fdopen(fd, "wb") as out:
                         _copy_capped(src, out, budget)
-                    s = self.add_file(tmp, name, e.get("src") if isinstance(e.get("src"), str) else None, skipped)
+                    sid = str(e.get("id") or "")
+                    s = self.add_file(tmp, name, e.get("src") if isinstance(e.get("src"), str) else None, skipped,
+                                      sid=sid if re.fullmatch(r"[0-9A-Za-z_-]{1,16}", sid) else None)
                 except DecodeError:
                     s = None
                 finally:
@@ -419,6 +457,8 @@ class Library:
                 if s:
                     self.update(s["id"], start=start, end=end, vol=vol)
                     if e.get("hotkey") and isinstance(e["hotkey"], str):
-                        self.update(s["id"], hotkey=e["hotkey"])
+                        self.update(s["id"], hotkey=e["hotkey"][:60])
+                    if isinstance(e.get("color"), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", e["color"]):
+                        self.update(s["id"], color=e["color"])
                     n += 1
         return n

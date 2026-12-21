@@ -195,6 +195,41 @@ class Library(Base):
         self.assertEqual(sorted(s["name"] for s in self.lib.sounds), ["S0", "S4"])
 
 
+class DamagedSettings(unittest.TestCase):
+    """Valid JSON of the wrong shape must not stop the app from starting (it used to exit without a word)."""
+
+    def load(self, cfg):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        os.environ["AMXSB_HOME"] = tmp.name
+        with open(os.path.join(tmp.name, "config.json"), "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        import sb_audio
+        import sb_library
+        import sb_server
+        lib = sb_library.Library()
+        sb_server.App(lib, sb_audio.Engine(lib)).state()
+        return lib
+
+    @unittest.skipUnless(HAVE, "numpy not installed")
+    def test_wrong_shapes_fall_back(self):
+        for cfg in ({"sounds": None}, {"sounds": "oops"}, {"sounds": ["x", 3]}, {"volume": "loud"},
+                    {"port": "abc"}, {"port": 70000}, {"port": True}, {"popout": None}, {"web_source": "x"}):
+            lib = self.load(cfg)
+            self.assertEqual(lib.cfg["sounds"], [], cfg)
+            self.assertEqual(lib.cfg["port"], 8788, cfg)
+            self.assertEqual(lib.cfg["volume"], 100, cfg)
+
+    @unittest.skipUnless(HAVE, "numpy not installed")
+    def test_sounds_without_id_or_name_are_repaired(self):
+        lib = self.load({"sounds": [{"name": "a", "file": "/nope/a.wav"}, {"id": "1234", "file": "/nope/horn.wav"},
+                                    {"id": "1234", "name": "twin", "file": "/nope/b.wav"}, {"id": "9", "name": "x"}]})
+        ids = [s["id"] for s in lib.sounds]
+        self.assertEqual(len(ids), 3)                                    # the one without a file is left out
+        self.assertEqual(len(set(ids)), 3)
+        self.assertEqual(lib.sounds[1]["name"], "horn")
+
+
 class Hotkeys(unittest.TestCase):
     def test_format(self):
         sys.path.insert(0, os.path.join(ROOT, "windows"))
@@ -401,6 +436,40 @@ class Server(Base):
         import time
         time.sleep(0.2)
         self.assertEqual(toggled, [1])
+
+    def test_too_large_upload_gets_an_answer(self):
+        import sb_server
+        with unittest.mock.patch.object(sb_server, "MAX_UPLOAD", 1 << 16):
+            try:
+                self.call("/api/upload", raw=b"\0" * (1 << 19), headers={"X-Filename": "big.wav"})
+                self.fail("accepted")
+            except urllib.error.HTTPError as e:                         # not a reset connection
+                self.assertEqual(e.code, 400)
+                self.assertIn("too large", json.loads(e.read())["error"])
+        self.assertEqual(self.code("/api/state"), 200)
+
+    def test_import_keeps_ids_colors_and_reloads_hotkeys(self):
+        s = self.lib.add_file(self.file("a.wav", wav_bytes(440)))
+        self.lib.update(s["id"], color="#e5484d", hotkey="<ctrl>+1")
+        z = os.path.join(self.tmp.name, "b.zip")
+        self.lib.export_zip(z)
+        self.lib.remove(s["id"])
+        reloads = []
+        self.app.hotkeys = type("H", (), {"reload": lambda _s: reloads.append(1), "status": "ok"})()
+        with open(z, "rb") as f:
+            self.assertEqual(self.call("/api/import", raw=f.read())["added"], 1)
+        got = self.lib.sounds[0]
+        self.assertEqual((got["id"], got["color"], got["hotkey"]), (s["id"], "#e5484d", "<ctrl>+1"))
+        self.assertEqual(reloads, [1])
+
+    def test_links_use_the_port_really_served(self):
+        self.lib.cfg["lan"] = True
+        self.lib.cfg["port"] = 8788
+        with unittest.mock.patch("sb_server.lan_ips", lambda: ["192.168.1.5"]):
+            urls = self.app.state()["lan_urls"]
+        self.assertIn(f":{self.base.rsplit(':', 1)[1]}/", urls[0])
+        with open(os.path.join(self.lib.home, "port"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), self.base.rsplit(":", 1)[1])
 
     def test_negative_content_length(self):
         import socket
