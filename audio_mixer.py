@@ -1979,6 +1979,8 @@ class ControlServer:
         elif cmd == "system":
             cfg["system_default"] = new_bool(cfg.get("system_default", True), "enable")
             structural = True
+        elif cmd == "claude":                  # what the Claude usage keys have read (nothing is fetched here)
+            return dict(win.claude.report(), ok=True)
         elif cmd == "window":
             act = msg.get("action", "toggle")
             if act == "show":
@@ -5721,6 +5723,8 @@ CTL_HELP = """usage: {ctl} <command> [args]   (talks to the running mixer)
   mix-vol <mix> <0-100|+N|-N>   |  mix-mute <mix> [on|off|toggle]
   duck <channel> [on|off|toggle]
   profile <name>
+  claude [--shape]                   the Claude limits a Claude usage key has read (percent used, reset);
+                                     --shape: the layout of the answer (field names and numbers, no text)
   show | hide | toggle               the mixer window
   json '<object>'                    send a raw command (see ControlServer)
 """
@@ -5776,6 +5780,8 @@ def ctl_main(args):
             msg = {"cmd": "duck", "id": a[1], "on": onoff(a[2] if len(a) > 2 else None)}
         elif c == "profile":
             msg = {"cmd": "profile", "name": " ".join(a[1:])}
+        elif c == "claude":
+            msg = {"cmd": "claude"}
         elif c in ("show", "hide", "toggle"):
             msg = {"cmd": "window", "action": c}
         elif c == "json":
@@ -5804,6 +5810,16 @@ def ctl_main(args):
     reply = json.loads(buf.split(b"\n")[0] or b"{}")
     if c == "state":
         print(json.dumps(reply, indent=2))
+    elif c == "claude" and "--shape" in a and not reply.get("error"):
+        print(json.dumps(reply.get("shape"), indent=2))
+    elif c == "claude" and not reply.get("error"):
+        names = {lid: lab for lab, lid, _s in amx_claude.LIMITS}
+        for lid, v in (reply.get("limits") or {}).items():
+            lab = "Weekly limit · Fable" if lid == reply.get("fable") else names.get(lid, lid)
+            left = f"resets in {v['resets_in']}" if v.get("resets_in") else ""
+            print(f"{lab:<28} {v['used']:>5.0f}%   {left:<18} [{lid}]")
+        if not reply.get("limits"):
+            print(reply.get("problem") or "Nothing read yet: put a Claude usage key on a deck page that is showing.")
     elif reply.get("error"):
         print(reply["error"], file=sys.stderr)
         return 1

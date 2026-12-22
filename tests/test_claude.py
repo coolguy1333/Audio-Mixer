@@ -56,6 +56,49 @@ class Parsing(unittest.TestCase):
         for junk in ("", "[]", "3", "{", None, '{"five_hour": 5}'):
             self.assertEqual(amx_claude.parse(junk), {})
 
+    def test_nested_and_listed_limits_are_found(self):
+        got = amx_claude.parse(json.dumps({
+            "five_hour": {"utilization": 10},
+            "seven_day": {"utilization": 20, "by_model": {"fable": {"utilization": 30}}},
+            "model_limits": [{"model": "Claude Fable 5.2", "utilization": 40}, {"utilization": 50}, "junk"],
+            "deep": {"a": {"b": {"c": {"d": {"e": {"utilization": 9}}}}}}}))
+        self.assertEqual(sorted(got), ["five_hour", "model_limits_1", "model_limits_claude_fable_5_2", "seven_day",
+                                       "seven_day_by_model_fable"])
+        self.assertEqual(got["model_limits_claude_fable_5_2"]["used"], 40.0)
+
+    def test_fable_choice_finds_its_limit(self):
+        r = amx_claude.resolve
+        self.assertEqual(r("fable", {"five_hour": 1, "seven_day_fable": 1, "five_hour_fable": 1}), "seven_day_fable")
+        self.assertEqual(r("fable", {"seven_day": 1, "model_limits_claude_mythos_5": 1}), "model_limits_claude_mythos_5")
+        self.assertEqual(r("fable", {"seven_day": 1, "seven_day_opus": 1}), "fable")          # none: not on this plan
+        self.assertEqual(r("seven_day", {"seven_day_fable": 1}), "seven_day")
+        self.assertIn(("Weekly limit · Fable", "fable"), amx_claude.Usage().options())
+
+    def test_limits_list_with_a_model_scope(self):
+        """How an account reports the weekly Fable limit (layout seen with `ctl claude --shape`)."""
+        body = {"five_hour": {"utilization": 6.0, "resets_at": "2030-01-01T05:00:00+00:00"},
+                "seven_day": {"utilization": 10.0, "resets_at": None}, "seven_day_opus": None,
+                "limits": [
+                    {"kind": "session", "group": "session", "percent": 6, "resets_at": None, "scope": None},
+                    {"kind": "weekly_all", "group": "weekly", "percent": 10, "resets_at": None, "scope": None},
+                    {"kind": "weekly_scoped", "group": "weekly", "percent": 15, "percent_precise": 14.4,
+                     "resets_at": "2030-01-03T00:00:00Z", "scope_key": "fable",
+                     "scope": {"model": {"id": None, "display_name": "Fable"}, "surface": None}},
+                    {"kind": "weekly_scoped", "percent": 3, "scope_key": "New Model", "scope": {"model": None}},
+                    {"kind": "weekly_scoped", "percent": "x", "scope_key": "bad"}, "junk"]}
+        got = amx_claude.parse(json.dumps(body))
+        self.assertEqual(sorted(got), ["fable", "five_hour", "new_model", "seven_day"])
+        self.assertEqual(got["fable"], {"used": 15.0, "resets": 1893628800.0, "name": "Fable"})
+        self.assertEqual(got["five_hour"]["resets"], 1893474000.0)             # the top-level one is kept
+        del body["five_hour"], body["seven_day"]                               # only the list: still all there
+        self.assertEqual(sorted(amx_claude.parse(json.dumps(body))), ["fable", "five_hour", "new_model", "seven_day"])
+        u = amx_claude.Usage()
+        u.limits = got
+        self.assertEqual(u.view("fable")["value"], "15%")
+        self.assertEqual(u.report()["fable"], "fable")
+        self.assertEqual(u.options()[-1], ("New model", "new_model"))
+        self.assertEqual([v for _l, v in u.options()].count("fable"), 1)
+
     def test_time_left(self):
         self.assertEqual([amx_claude.fmt_left(s) for s in (-5, 20, 2700, 3 * 3600 + 300, 2 * 86400 + 4 * 3600 + 9)],
                          ["1m", "1m", "45m", "3h 05m", "2d 4h"])
@@ -137,6 +180,18 @@ class Reading(unittest.TestCase):
         self.assertEqual((miss["value"], miss["sub"], miss["frac"]), ("–", "Not on this plan", None))
         self.assertIn(("Weekly newmodel", "seven_day_newmodel"), u.options())
         self.assertEqual(u.options()[0], ("5-hour limit", "five_hour"))
+        self.assertEqual((u.view("fable")["value"], u.view("fable")["sub"]), ("–", "Not on this plan"))
+        rep = u.report(now=1893474000.0 - 600)
+        self.assertEqual(rep["limits"]["five_hour"], {"used": 42.4, "resets_in": "10m"})
+        self.assertEqual((rep["fable"], rep["problem"]), (None, None))
+
+    def test_fable_key_and_report(self):
+        _Endpoint.body = json.dumps(dict(ANSWER, seven_day_fable={"utilization": 61, "resets_at": None}))
+        u = self.usage()
+        self.read(u)
+        self.assertEqual((u.view("fable")["value"], u.view("fable")["hist"]), ("61%", (61.0,)))
+        self.assertEqual(u.report()["fable"], "seven_day_fable")
+        self.assertNotIn("seven_day_fable", [v for _l, v in u.options()])          # not listed twice
 
     def test_reads_are_spaced_out(self):
         u = self.usage()
