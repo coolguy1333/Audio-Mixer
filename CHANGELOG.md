@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.2.0...v2.3.0) (2026-12-22)
+
+
+### Features
+
+* deck keys can stay in their slot on every page ([b3b88fe](https://github.com/coolguy1333/Audio-Mixer/commit/b3b88fe7724f25769eeaabac88b334c15d0b96cd))
+* deck keys can stay in their slot on every page ([ba90fd8](https://github.com/coolguy1333/Audio-Mixer/commit/ba90fd8378916f5aa28a493ced23aa6e3b577e39))
+
 ## [2.2.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.1.0...v2.2.0) (2026-12-22)
 
 
