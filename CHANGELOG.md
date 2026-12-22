@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.4](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.3...v2.3.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* use the public github name in the app id ([102f2ee](https://github.com/coolguy1333/Audio-Mixer/commit/102f2ee7ab82750f77a7f40ac16aa040b9b097ec))
+* use the public github name in the app id ([6ed5bff](https://github.com/coolguy1333/Audio-Mixer/commit/6ed5bffb4f5b2aa53072b17a1b554358d2fcec7e))
+
 ## [2.3.3](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.2...v2.3.3) (2026-12-22)
 
 
