@@ -568,11 +568,12 @@ class Waveform(Gtk.DrawingArea):
         dur = self.board.duration(self.s)
         n = max(20, int(w / 3))
         pk = self.board.peaks(self.s, n)
-        cr.set_source_rgba(1, 1, 1, 0.05)
+        ink = amx_system.ink(self)                 # the theme's text colour: reads on light themes too
+        cr.set_source_rgba(*ink, 0.05)
         cr.rectangle(0, 0, w, h)
         cr.fill()
         if not pk:
-            cr.set_source_rgba(1, 1, 1, 0.3)
+            cr.set_source_rgba(*ink, 0.45)
             cr.set_font_size(10)
             cr.move_to(6, h / 2 + 4)
             cr.show_text("loading…" if os.path.exists(self.s["file"]) else "file missing")
@@ -583,7 +584,7 @@ class Waveform(Gtk.DrawingArea):
         for i, v in enumerate(pk):
             x = i * bw
             inside = a <= x <= b
-            cr.set_source_rgba(0.21, 0.68, 0.96, 0.95 if inside else 0.25)
+            cr.set_source_rgba(*amx_system.ACCENT, 0.95 if inside else 0.25)
             hh = max(1, v * (h - 4))
             cr.rectangle(x, (h - hh) / 2, max(1, bw - 1), hh)
             cr.fill()
@@ -594,7 +595,7 @@ class Waveform(Gtk.DrawingArea):
                 cr.fill()
         span = max(1e-6, (b - a))
         for f in self.board.progress(self.s["id"]):
-            cr.set_source_rgb(1, 1, 1)
+            cr.set_source_rgb(*ink)
             cr.rectangle(a + span * f, 0, 2, h)
             cr.fill()
 
@@ -1347,10 +1348,12 @@ class SettingsPage(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=8, margin_bottom=16,
                          margin_start=20, margin_end=20)
         self.win = win
-        self.append(Gtk.Label(label="Settings", xalign=0, css_classes=["page-title"]))
-        sw = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        head = Adw.Clamp(maximum_size=860)              # the title lines up with the settings under it
+        head.set_child(Gtk.Label(label="Settings", xalign=0, css_classes=["page-title"]))
+        self.append(head)
+        self.sw = sw = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.inner = Adw.Clamp(maximum_size=860)
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=22)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=22, margin_bottom=24)
         self.inner.set_child(self.body)
         sw.set_child(self.inner)
         self.append(sw)
@@ -1408,6 +1411,32 @@ class SettingsPage(Gtk.Box):
         cur = cfg.get("theme", amx_themes.DEFAULT_THEME)
         th = Adw.ComboRow(title="Theme", model=Gtk.StringList.new(labels),
                           selected=ids.index(cur) if cur in ids else ids.index(amx_themes.DEFAULT_THEME))
+        th.set_use_subtitle(True)            # the whole theme name under the title, never cut short
+        fac = Gtk.SignalListItemFactory()    # ... and whole in the list too (the stock rows cut them off)
+
+        def setup(_f, li):
+            rb = Gtk.Box(spacing=12)
+            rb.append(Gtk.Label(xalign=0, hexpand=True))
+            rb.append(Gtk.Image(icon_name="object-select-symbolic"))
+            li.set_child(rb)
+
+        def bind(_f, li):
+            lab = li.get_child().get_first_child()
+            lab.set_label(li.get_item().get_string())
+
+            def mark(*_):
+                lab.get_next_sibling().set_opacity(1 if th.get_selected_item() is li.get_item() else 0)
+            li._amx_h = th.connect("notify::selected-item", mark)
+            mark()
+
+        def unbind(_f, li):
+            if getattr(li, "_amx_h", None):
+                th.disconnect(li._amx_h)
+                li._amx_h = None
+        fac.connect("setup", setup)
+        fac.connect("bind", bind)
+        fac.connect("unbind", unbind)
+        th.set_list_factory(fac)
         if hasattr(th.props, "enable_search"):
             th.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))  # what typing filters
             th.set_enable_search(True)
@@ -1586,7 +1615,12 @@ class SettingsPage(Gtk.Box):
             row.add_suffix(clr)
 
     def rebuild(self):
+        adj = self.sw.get_vadjustment()
+        at = adj.get_value()
         _clear(self.body)
+        if at:                            # saving a profile, picking a theme: stay where the page was
+            GLib.idle_add(lambda: (adj.set_value(min(at, max(0, adj.get_upper() - adj.get_page_size()))),
+                                   False)[1])
         win, cfg, app = self.win, self.win.cfg, self.win.app
 
         app.refresh_fonts()               # picks up a font installed since (e.g. from the font popup)
@@ -1615,11 +1649,10 @@ class SettingsPage(Gtk.Box):
         g.add(th)
 
         # ---- audio
-        g = self.group("Audio")
+        g = self.group("Audio", "Latency is the buffer per routing hop, and the delay it adds.")
         vals = [v for _l, v in LATENCIES]
         cur = win.eng.link_latency()
-        lat = Adw.ComboRow(title="Latency", subtitle="Buffer per routing hop (and the delay it adds). Low is the "
-                                                     "default; raise it if you hear crackles.",
+        lat = Adw.ComboRow(title="Latency", subtitle="Low is the default; raise it if you hear crackles",
                            model=Gtk.StringList.new([l for l, _v in LATENCIES]),
                            selected=vals.index(cur) if cur in vals else 1)
 

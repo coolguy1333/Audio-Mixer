@@ -1416,6 +1416,7 @@ scale.mscale trough { background: transparent; min-height: 22px; border: none; b
 scale.mscale trough highlight, scale.mscale trough fill { background: transparent; border: none; }
 scale.mscale slider { min-width: 16px; min-height: 16px; border-radius: 50%; background: $accent;
   border: none; box-shadow: 0 0 0 3px $accent_soft; margin: 0; }
+scale:not(.mscale) trough highlight { background: $accent; }
 scale.plain trough highlight, scale.plain trough fill { background: $accent; }
 scale.plain slider { background: $accent; min-width: 18px; min-height: 18px; }
 .deck-device { background: linear-gradient(180deg, $deck_top, $deck_bottom); border-radius: 30px;
@@ -2283,7 +2284,8 @@ class SysStats:
             now = time.monotonic()
             if self._net:
                 dt = max(1e-3, now - self._net[0])
-                down, up = (rx - self._net[1]) / dt, (tx - self._net[2]) / dt
+                # (an interface that went away takes its totals with it: never a negative speed)
+                down, up = max(0, rx - self._net[1]) / dt, max(0, tx - self._net[2]) / dt
                 v["net_down"] = (fmt_rate(down), "", None, down)
                 v["net_up"] = (fmt_rate(up), "", None, up)
             self._net = (now, rx, tx)
@@ -3164,11 +3166,14 @@ class DeckView(Gtk.Box):
         self.append(bar)
 
         self.device = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
-                              css_classes=["deck-device"], halign=Gtk.Align.CENTER)
+                              css_classes=["deck-device"], halign=Gtk.Align.CENTER,
+                              margin_top=4, margin_bottom=30, margin_start=14, margin_end=14)
         self.grid = Gtk.Grid(row_spacing=12, column_spacing=12, halign=Gtk.Align.CENTER)
         self.device.append(self.grid)
         self.device.append(Gtk.Label(label="AUDIO MIXER", css_classes=["deck-brand"]))
-        self.append(self.device)
+        dsw = Gtk.ScrolledWindow(propagate_natural_height=True, propagate_natural_width=True)
+        dsw.set_child(self.device)          # a big deck (XL, custom) scrolls; the buttons above stay in reach
+        self.append(dsw)
         self.pagebar = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
         self.append(self.pagebar)
         self.build()
@@ -3495,7 +3500,12 @@ class DeckView(Gtk.Box):
         pop = widget.popover()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12,
                       margin_bottom=12, margin_start=12, margin_end=12, width_request=330)
-        pop.set_child(box)
+        root = widget.get_root()
+        room = max(260, (root.get_height() if root else 700) - 150)      # a short window: scroll, don't cut off
+        psw = Gtk.ScrolledWindow(max_content_height=room, propagate_natural_height=True,
+                                 propagate_natural_width=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        psw.set_child(box)
+        pop.set_child(psw)
 
         def update(**kw):
             k = dict(self.key(r, c) or {})
@@ -3597,7 +3607,11 @@ class DeckView(Gtk.Box):
                     row("Page", dropdown([(p["name"], i) for i, p in enumerate(self.d["pages"])],
                                          int(k.get("page") or 0), lambda v: update(page=v)))
             if act == "app":
-                dd = dropdown(installed_app_options(), k.get("app"), lambda v: update(app=v))
+                apps = installed_app_options()
+                if k.get("app") not in [v for _l, v in apps]:       # nothing picked yet: say so
+                    apps.insert(0, ("Pick an app…", None))
+                dd = dropdown(apps, k.get("app") if k.get("app") in [v for _l, v in apps] else None,
+                              lambda v: (update(app=v), fill()) if v else None)
                 dd.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
                 dd.set_enable_search(True)
                 row("App", dd)
@@ -3917,10 +3931,33 @@ class MixerWindow(Adw.ApplicationWindow):
         page.append(top)
         self.hint_box = Gtk.Box()
         page.append(self.hint_box)
+        # The matrix is three grids, so the mix names (top) and the channel names (left) stay in view
+        # while the levels scroll under them: the top one follows sideways, the left one up and down.
         self.grid = Gtk.Grid(column_spacing=8, row_spacing=8, valign=Gtk.Align.START)
-        sw = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.head_grid = Gtk.Grid(column_spacing=8, row_spacing=8)
+        self.side_grid = Gtk.Grid(column_spacing=8, row_spacing=8, valign=Gtk.Align.START)
+        self.matrix_sw = sw = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         sw.set_child(self.grid)
-        page.append(sw)
+        head = Gtk.ScrolledWindow(hexpand=True, hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+                                  vscrollbar_policy=Gtk.PolicyType.NEVER)
+        head.set_child(self.head_grid)
+        side = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                  vscrollbar_policy=Gtk.PolicyType.EXTERNAL)
+        side.set_child(self.side_grid)
+        side.set_hexpand(False)           # (else the names take half the page from the levels)
+
+        def follow(a, b):                 # two scrollers that move together, whichever one is scrolled
+            a.connect("value-changed", lambda adj: abs(b.get_value() - adj.get_value()) > 0.5
+                      and b.set_value(adj.get_value()))
+            b.connect("value-changed", lambda adj: abs(a.get_value() - adj.get_value()) > 0.5
+                      and a.set_value(adj.get_value()))
+        follow(sw.get_hadjustment(), head.get_hadjustment())
+        follow(sw.get_vadjustment(), side.get_vadjustment())
+        outer = Gtk.Grid(column_spacing=8, row_spacing=8, vexpand=True, hexpand=True)
+        outer.attach(head, 1, 0, 1, 1)
+        outer.attach(side, 0, 1, 1, 1)
+        outer.attach(sw, 1, 1, 1, 1)
+        page.append(outer)
         return page
 
     def _build_deck_page(self):
@@ -3934,9 +3971,8 @@ class MixerWindow(Adw.ApplicationWindow):
             xalign=0, wrap=True, css_classes=["sub"]))
         deck = DeckView(self.app, self)
         self.decks.append(deck)
-        sw = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
-        sw.set_child(deck)
-        page.append(sw)
+        deck.set_vexpand(True)
+        page.append(deck)
         return page
 
     DECK_WIN_TITLE = "Audio Mixer Deck"
@@ -4216,7 +4252,8 @@ class MixerWindow(Adw.ApplicationWindow):
         breaks effect chains (and drops other clients) until they are restarted."""
         if not self.get_visible() and not self.cfg.get("nofile_notice_off"):
             return True                          # started in the tray: ask once the window is shown
-        low = [] if self.cfg.get("nofile_notice_off") else fxm.pipewire_nofile_low()
+        low = ([] if self.cfg.get("nofile_notice_off") or amx_system.nofile_raised()
+               else fxm.pipewire_nofile_low())
         if not low:
             return False
         for name, pid, soft, used in low:
@@ -4228,20 +4265,28 @@ class MixerWindow(Adw.ApplicationWindow):
             body=f"{worst[0]} may open only {worst[2]} files and already has {worst[3]} open. "
                  "Every route and effect chain uses some; when the limit is hit, effect chains stop "
                  "passing audio and apps can lose sound. Audio Mixer restarts broken chains, but "
-                 "raising the limit prevents it.\n\nCreate "
-                 "~/.config/systemd/user/pipewire.service.d/nofile.conf and "
-                 "~/.config/systemd/user/pipewire-pulse.service.d/nofile.conf containing:\n\n"
-                 "[Service]\nLimitNOFILE=65536\n\n"
-                 "then run: systemctl --user daemon-reload && "
-                 "systemctl --user restart pipewire pipewire-pulse")
+                 "raising the limit prevents it.\n\n“Raise the Limit” writes two small systemd "
+                 "settings files (pipewire.service.d/nofile.conf and pipewire-pulse.service.d/"
+                 "nofile.conf in ~/.config/systemd/user). Nothing is restarted: the new limit "
+                 "applies the next time you log in.")
         dlg.add_response("never", "Don't Show Again")
-        dlg.add_response("ok", "OK")
-        dlg.set_default_response("ok")
+        dlg.add_response("ok", "Not Now")
+        dlg.add_response("fix", "Raise the Limit")
+        dlg.set_response_appearance("fix", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("fix")
 
         def done(_d, resp):
             if resp == "never":
                 self.cfg["nofile_notice_off"] = True
                 self.changed()
+            if resp == "fix":
+                try:
+                    amx_system.raise_nofile()
+                    subprocess.run(["systemctl", "--user", "daemon-reload"], timeout=20,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self.toast("Limit raised. It applies the next time you log in")
+                except (OSError, subprocess.SubprocessError) as e:
+                    self.toast(f"Couldn't write the settings files: {e}")
         dlg.connect("response", done)
         dlg.present(self)
         return False
@@ -4381,7 +4426,7 @@ class MixerWindow(Adw.ApplicationWindow):
             self.dev_box.append(b)
             n += 1
         if not n:
-            self.dev_box.append(Gtk.Label(label="All inputs added", xalign=0, margin_start=6,
+            self.dev_box.append(Gtk.Label(label="All inputs added", xalign=0, margin_start=10,
                                           css_classes=["sub"]))
 
     def build_default(self):
@@ -4448,13 +4493,26 @@ class MixerWindow(Adw.ApplicationWindow):
 
     def build_matrix(self):
         self.build_hint()
-        clear(self.grid)
+        # a rebuild (a new channel, a closed dialog) keeps the place the matrix was scrolled to
+        hadj, vadj = self.matrix_sw.get_hadjustment(), self.matrix_sw.get_vadjustment()
+        at = hadj.get_value(), vadj.get_value()
+        for g in (self.grid, self.head_grid, self.side_grid):
+            clear(g)
+        if any(at):
+            GLib.idle_add(lambda: (hadj.set_value(min(at[0], hadj.get_upper() - hadj.get_page_size())),
+                                   vadj.set_value(min(at[1], vadj.get_upper() - vadj.get_page_size())),
+                                   False)[2])
         self.refs = []
         eng, cfg = self.eng, self.cfg
         mixes, chans = cfg["mixes"], cfg["channels"]
+        # the same width for a mix's name and its levels, the same height for a channel and its row
+        cols = [Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL) for _m in mixes]
+        rows = [Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL) for _c in chans]
 
         for ci, m in enumerate(mixes):
-            self.grid.attach(self.mix_header(m), ci + 1, 0, 1, 1)
+            h = self.mix_header(m)
+            cols[ci].add_widget(h)
+            self.head_grid.attach(h, ci, 0, 1, 1)
         plus = Gtk.Button(icon_name="list-add-symbolic", css_classes=["cell-empty", "flat"],
                           tooltip_text="Add mix", valign=Gtk.Align.FILL)
         plus.set_size_request(52, -1)
@@ -4466,15 +4524,26 @@ class MixerWindow(Adw.ApplicationWindow):
             self.structure_changed()
             self.open_dialog("mix", m)
         plus.connect("clicked", add_mix)
-        self.grid.attach(plus, len(mixes) + 1, 0, 1, 1)
+        self.head_grid.attach(plus, len(mixes), 0, 1, 1)
 
         for ri, ch in enumerate(chans):
             eng.chan(ch)
-            self.grid.attach(self.channel_card(ch), 0, ri + 1, 1, 1)
+            card = self.channel_card(ch)
+            rows[ri].add_widget(card)
+            self.side_grid.attach(card, 0, ri, 1, 1)
             for ci, m in enumerate(mixes):
-                self.grid.attach(self.cell_widget(m, ch), ci + 1, ri + 1, 1, 1)
+                cell = self.cell_widget(m, ch)
+                cols[ci].add_widget(cell)
+                rows[ri].add_widget(cell)
+                self.grid.attach(cell, ci, ri, 1, 1)
 
-        self.grid.attach(self.create_channel_button(), 0, len(chans) + 1, 1, 1)
+        create = self.create_channel_button()
+        self.side_grid.attach(create, 0, len(chans), 1, 1)
+        last = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)     # the levels are as tall as the names beside them
+        filler = Gtk.Box()
+        for w in (create, filler):
+            last.add_widget(w)
+        self.grid.attach(filler, 0, len(chans), 1, 1)
 
     def create_channel_button(self):
         mb = Gtk.MenuButton(css_classes=["cell", "flat"], always_show_arrow=False)
@@ -5524,6 +5593,7 @@ class App(Adw.Application):
         else:
             self.css.load_from_data(css.encode())
         BLUE = amx_themes.hex_rgb(acc)                 # cairo-drawn deck keys and meters follow the accent
+        amx_system.ACCENT = BLUE                       # (and the EQ graph and the soundboard waveforms)
         TROUGH = amx_themes.hex_rgb(amx_themes.tokens(amx_themes.THEMES[tid], acc)["trough"])
 
         def redraw(w):

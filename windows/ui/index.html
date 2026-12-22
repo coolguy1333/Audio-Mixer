@@ -281,8 +281,8 @@ html.mica[data-look="win11"] dialog { background: var(--toast); }
       <div class="sub">1. Install the free <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener">VB-Cable</a>.
         2. Set <b>Plays on</b> to <i>CABLE Input</i>. 3. In Discord (or the game), set your input device to <i>CABLE Output</i>.
         4. Set <b>Mic passthrough</b> to your microphone, so they hear you and the sounds. 5. Set <b>Also hear it on</b> to your headphones to hear the sounds yourself.</div>
-      <label class="row"><span class="sub grow">Monitor volume</span><input type="range" id="sMonVol" min="0" max="200" style="width:50%"></label>
-      <label class="row"><span class="sub grow">Mic volume</span><input type="range" id="sMicVol" min="0" max="200" style="width:50%"></label>
+      <label class="row"><span class="sub grow">Monitor volume</span><input type="range" id="sMonVol" min="0" max="200" style="width:50%"><span id="sMonVolV" class="sub" style="width:42px;text-align:right"></span></label>
+      <label class="row"><span class="sub grow">Mic volume</span><input type="range" id="sMicVol" min="0" max="200" style="width:50%"><span id="sMicVolV" class="sub" style="width:42px;text-align:right"></span></label>
       <div class="row"><button id="sRescan">Look for new devices</button><span class="sub" id="sDevInfo"></span></div>
     </div>
     <div class="section"><h3>Background</h3>
@@ -536,8 +536,11 @@ function drawWave(cv, s, big) {
   }
   if (big) {
     g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, 0, a * w, h); g.fillRect(b * w, 0, w - b * w, h);
-    g.fillStyle = cssVar("--trim"); g.fillRect(a * w - 2, 0, 4, h); g.fillRect(b * w - 2, 0, 4, h);
-    g.fillRect(a * w - 6, 0, 12, 8); g.fillRect(b * w - 6, h - 8, 12, 8);
+    // the handles stay whole at the very start and end of the sound
+    const ax = Math.min(Math.max(a * w, 2), w - 2), bx = Math.min(Math.max(b * w, 2), w - 2);
+    const grip = (x) => Math.min(Math.max(x - 6, 0), w - 12);
+    g.fillStyle = cssVar("--trim"); g.fillRect(ax - 2, 0, 4, h); g.fillRect(bx - 2, 0, 4, h);
+    g.fillRect(grip(ax), 0, 12, 8); g.fillRect(grip(bx), h - 8, 12, 8);
   }
   g.fillStyle = cssVar("--playhead");
   for (const p of s.playing || []) { const x = (a + (b - a) * p) * w; g.fillRect(x - 1, 0, 2, h); }
@@ -756,6 +759,7 @@ function fillSettings() {
   $("sMicaInfo").classList.toggle("warn", !!transOff);
   $("sTransRow").hidden = !(transOff && PY() && PY().open_colors);
   $("sMonVol").value = st.monitor_volume; $("sMicVol").value = st.mic_volume;
+  $("sMonVolV").textContent = $("sMonVol").value + "%"; $("sMicVolV").textContent = $("sMicVol").value + "%";
   $("sHk").textContent = S.hotkeys;
   $("sStopKey").textContent = st.stop_key ? hotkeyLabel(st.stop_key) : "Set hotkey";
   $("sWeb").checked = !!st.web_sounds;
@@ -781,6 +785,8 @@ $("sMica").onchange = async (e) => {
   if (e.target.checked && !S.transparency) toast("Turn on Transparency effects in Windows' color settings to see Mica");
 };
 $("sColors").onclick = () => { if (PY() && PY().open_colors) PY().open_colors(); };
+for (const id of ["sMonVol", "sMicVol"])
+  $(id).addEventListener("input", (e) => { $(id + "V").textContent = e.target.value + "%"; });
 $("sMonVol").addEventListener("change", (e) => api("settings", { monitor_volume: +e.target.value }));
 $("sMicVol").addEventListener("change", (e) => api("settings", { mic_volume: +e.target.value }));
 $("sRescan").onclick = async () => { $("sDevInfo").textContent = "Looking…"; const d = await devices(true); $("output").dataset.key = ""; $("sDevInfo").textContent = `${d.outputs.length} outputs, ${d.inputs.length} inputs`; refresh(); };

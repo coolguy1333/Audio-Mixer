@@ -38,6 +38,45 @@ def runtime_dir():
 
 
 # --------------------------------------------------------------------------- sliders and the mouse wheel
+NOFILE_UNITS = ("pipewire", "pipewire-pulse")
+
+
+def _nofile_files(base=None):
+    base = base or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                                "systemd", "user")
+    return [os.path.join(base, f"{unit}.service.d", "nofile.conf") for unit in NOFILE_UNITS]
+
+
+def nofile_raised(base=None):
+    """True once the drop-ins exist (running servers keep their old limit until the next login)."""
+    return all(os.path.exists(p) for p in _nofile_files(base))
+
+
+def raise_nofile(base=None, limit=65536):
+    """Write systemd user drop-ins that let PipeWire open more files. Returns the files written.
+    Nothing is restarted: the new limit applies the next time the services start (the next login)."""
+    done = []
+    for path in _nofile_files(base):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(f"# written by Audio Mixer: PipeWire runs out of open files with many routes\n"
+                    f"[Service]\nLimitNOFILE={int(limit)}\n")
+        done.append(path)
+    return done
+
+
+ACCENT = (0.208, 0.682, 0.961)      # the theme's accent for cairo drawing; App.apply_theme keeps it current
+
+
+def ink(widget):
+    """(r, g, b) of the widget's text colour, so cairo drawings read on light and dark themes."""
+    try:
+        c = widget.get_color()                      # GTK 4.10+
+        return c.red, c.green, c.blue
+    except Exception:
+        return 1.0, 1.0, 1.0
+
+
 def quiet_wheel(scale):
     """The mouse wheel scrolls the page, not a slider it happens to pass over: scrolling through the
     mixes or a settings list used to change every level and setting under the pointer on the way.

@@ -540,6 +540,18 @@ BROKEN_RESTART_MS = 2000   # give the daemon a moment to recover its fds before 
 NOFILE_LOW = 4096          # a soft fd limit below this is too small for the server with many chains
 
 
+def _runtime_dir_of(pid):
+    """XDG_RUNTIME_DIR of a process (None when it can't be read or isn't set)."""
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            for kv in f.read().split(b"\0"):
+                if kv.startswith(b"XDG_RUNTIME_DIR="):
+                    return kv[16:].decode(errors="replace")
+    except OSError:
+        pass
+    return None
+
+
 def pipewire_nofile_low():
     """[(process name, pid, soft limit, open fds)] for this user's PipeWire servers whose soft
     open-file limit is below NOFILE_LOW (1024 is a common default) and already more than half used.
@@ -547,6 +559,7 @@ def pipewire_nofile_low():
     and effect chains break."""
     out = []
     uid = os.getuid()
+    mine = os.environ.get("XDG_RUNTIME_DIR")
     try:
         pids = [p for p in os.listdir("/proc") if p.isdigit()]
     except OSError:
@@ -560,6 +573,8 @@ def pipewire_nofile_low():
             name = os.path.basename(argv[0]).decode(errors="replace")
             if name not in ("pipewire", "pipewire-pulse") or b"-c" in argv[1:2]:
                 continue                                  # (skip our own `pipewire -c fx-….conf` chains)
+            if mine and _runtime_dir_of(pid) not in (None, mine):
+                continue                                  # another session's server, not the one we use
             with open(f"/proc/{pid}/limits") as f:
                 line = next((ln for ln in f if ln.startswith("Max open files")), "")
             soft = int(line.split()[3])
@@ -940,11 +955,12 @@ class EqCurve(Gtk.DrawingArea):
         return True
 
     def _draw(self, _a, cr, w, h):
-        cr.set_source_rgb(0.12, 0.12, 0.13)
+        ink, accent = amx_system.ink(self), amx_system.ACCENT     # the theme's text colour and accent
+        cr.set_source_rgba(*ink, 0.05)
         cr.rectangle(0, 0, w, h)
         cr.fill()
         cr.set_line_width(1)
-        cr.set_source_rgba(1, 1, 1, 0.07)
+        cr.set_source_rgba(*ink, 0.08)
         for f in (50, 100, 200, 500, 1000, 2000, 5000, 10000):
             x = self.fx(f, w)
             cr.move_to(x, 0)
@@ -954,15 +970,18 @@ class EqCurve(Gtk.DrawingArea):
             cr.move_to(0, y)
             cr.line_to(w, y)
         cr.stroke()
-        cr.set_source_rgba(1, 1, 1, 0.18)
+        cr.set_source_rgba(*ink, 0.2)
         cr.move_to(0, h / 2)
         cr.line_to(w, h / 2)
         cr.stroke()
-        cr.set_source_rgba(1, 1, 1, 0.35)
-        cr.set_font_size(9)
+        cr.set_source_rgba(*ink, 0.5)
+        cr.set_font_size(10)
         for f, t in ((100, "100"), (1000, "1k"), (10000, "10k")):
             cr.move_to(self.fx(f, w) + 3, h - 4)
             cr.show_text(t)
+        for g in (-12, 0, 12):                                    # the dB scale, down the left edge
+            cr.move_to(4, self.gy(g, h) - 3)
+            cr.show_text(f"{g:+d} dB" if g else "0 dB")
         n = max(60, int(w / 3))
         freqs = [self.xf(i * w / (n - 1), w) for i in range(n)]
         resp = eq_response(self.eq["bands"], freqs, self.eq.get("Output", 0.0))
@@ -970,14 +989,14 @@ class EqCurve(Gtk.DrawingArea):
         for i, r in enumerate(resp):
             cr.line_to(i * w / (n - 1), self.gy(max(-self.DB, min(self.DB, r)), h))
         path = cr.copy_path()
-        cr.set_source_rgb(0.21, 0.68, 0.96)
+        cr.set_source_rgb(*accent)
         cr.set_line_width(2)
         cr.stroke()
         cr.append_path(path)
         cr.line_to(w, h / 2)
         cr.line_to(0, h / 2)
         cr.close_path()
-        cr.set_source_rgba(0.21, 0.68, 0.96, 0.12)
+        cr.set_source_rgba(*accent, 0.12)
         cr.fill()
         for i, b in enumerate(self.eq["bands"]):
             if b["type"] == 0:
