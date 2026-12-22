@@ -23,10 +23,23 @@ MAX_BODY = 1 << 18
 
 # What the key can show, in menu order: (label in the editor, limit id, label on the key)
 LIMITS = [("5-hour limit", "five_hour", "CLAUDE 5H"), ("Weekly limit (all models)", "seven_day", "CLAUDE WEEK"),
+          ("Weekly limit · Fable", "fable", "WEEK FABLE"),
           ("Weekly limit · Opus", "seven_day_opus", "WEEK OPUS"),
           ("Weekly limit · Sonnet", "seven_day_sonnet", "WEEK SONNET")]
 DEFAULT = "five_hour"
 _KNOWN = {lid for _l, lid, _s in LIMITS}
+# "fable" isn't a field of its own name in the answer: it stands for whichever limit is about that model
+_FABLE_WORDS = ("fable", "mythos")
+
+
+def resolve(limit_id, limits):
+    """The id in `limits` a key's choice stands for. "fable" picks the limit named after that model,
+    the weekly one first; every other choice is its own id."""
+    if limit_id != "fable" or "fable" in limits:
+        return limit_id
+    hits = sorted((k for k in limits if any(w in k.lower() for w in _FABLE_WORDS)),
+                  key=lambda k: (not ("seven_day" in k or "week" in k), len(k), k))
+    return hits[0] if hits else limit_id
 
 
 def _title(limit_id):
@@ -60,29 +73,90 @@ def read_token(path=None, now=None):
     return token, None
 
 
+_NAME_FIELDS = ("model", "name", "id", "key", "type", "label", "display_name", "limit", "window")
+
+
+def _slug(text):
+    return "_".join("".join(ch if ch.isalnum() else " " for ch in str(text).lower()).split())[:40]
+
+
+def _limit(v):
+    """One {"utilization", "resets_at"} object as {"used", "resets"}, or None if it isn't one."""
+    u = v.get("utilization")
+    if isinstance(u, bool) or not isinstance(u, (int, float)) or u != u or abs(u) == float("inf"):
+        return None
+    resets = None
+    if isinstance(v.get("resets_at"), str):
+        try:
+            t = datetime.datetime.fromisoformat(v["resets_at"].replace("Z", "+00:00"))
+            resets = (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).timestamp()
+        except (ValueError, OverflowError):
+            pass
+    return {"used": max(0.0, min(100.0, float(u))), "resets": resets}
+
+
 def parse(body):
     """{limit id: {"used": percent 0-100, "resets": unix time or None}} from the endpoint's JSON text.
-    Anything that isn't a limit (other fields, wrong types) is left out."""
+    A limit is any object with a numeric "utilization". Most sit at the top ("five_hour", "seven_day");
+    limits for single models may be nested or come as a list, so the whole answer is searched: a nested
+    one is named after its path, a list entry after its model / name field. Everything else is left out."""
     try:
         d = json.loads(body)
     except (ValueError, TypeError):
         return {}
     out = {}
-    for k, v in d.items() if isinstance(d, dict) else ():
-        if not isinstance(k, str) or not isinstance(v, dict) or len(k) > 40:
+
+    def walk(v, path, depth):
+        if depth > 4 or len(out) >= 40:
+            return
+        if isinstance(v, dict):
+            lim = _limit(v)
+            if lim and path and path not in out:
+                out[path] = lim
+            for k, x in v.items():
+                if isinstance(k, str) and len(k) <= 40 and isinstance(x, (dict, list)):
+                    walk(x, f"{path}_{_slug(k)}" if path else (k if k == _slug(k) else _slug(k)), depth + 1)
+        elif isinstance(v, list):
+            for i, x in enumerate(v[:20]):
+                if isinstance(x, dict):
+                    name = next((_slug(x[f]) for f in _NAME_FIELDS if isinstance(x.get(f), str) and _slug(x[f])), str(i))
+                    walk(x, f"{path}_{name}" if path else name, depth + 1)
+    walk(d, "", 0)
+    # The newer form: a "limits" list of {kind, percent, resets_at}, where a limit for one model has a
+    # scope_key ("fable") and the model's name. This is where the weekly Fable limit is reported.
+    rows = d.get("limits") if isinstance(d, dict) else None
+    for row in rows[:20] if isinstance(rows, list) else ():
+        if not isinstance(row, dict):
             continue
-        u = v.get("utilization")
-        if isinstance(u, bool) or not isinstance(u, (int, float)) or u != u or abs(u) == float("inf"):
-            continue
-        resets = None
-        if isinstance(v.get("resets_at"), str):
-            try:
-                t = datetime.datetime.fromisoformat(v["resets_at"].replace("Z", "+00:00"))
-                resets = (t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)).timestamp()
-            except (ValueError, OverflowError):
-                pass
-        out[k] = {"used": max(0.0, min(100.0, float(u))), "resets": resets}
+        lim = _limit({"utilization": row.get("percent"), "resets_at": row.get("resets_at")})
+        scoped = _slug(row["scope_key"]) if isinstance(row.get("scope_key"), str) else ""
+        lid = scoped or {"session": "five_hour", "weekly_all": "seven_day"}.get(row.get("kind"))
+        if lim is None or not lid or (lid in out and not scoped):
+            continue                              # the two general limits are already there from above
+        try:
+            name = row["scope"]["model"]["display_name"]
+            if isinstance(name, str) and name.strip():
+                lim["name"] = name.strip()[:24]
+        except (KeyError, TypeError):
+            pass
+        out[lid] = lim
     return out
+
+
+_SHAPE_NAMES = ("kind", "group", "display_name", "key", "scope_key", "severity")
+
+
+def shape(v, depth=0):
+    """The answer's layout without its text: field names, numbers, and "text" for every string. For
+    `ctl claude --shape`, to see how an account's limits are reported when one is missing from the list."""
+    if depth > 6:
+        return "…"
+    if isinstance(v, dict):         # names of limits and models are kept: they are what one looks for here
+        return {str(k)[:40]: x[:60] if k in _SHAPE_NAMES and isinstance(x, str) else shape(x, depth + 1)
+                for k, x in list(v.items())[:60]}
+    if isinstance(v, list):
+        return [shape(x, depth + 1) for x in v[:20]]
+    return "text" if isinstance(v, str) else v
 
 
 def fmt_left(seconds):
@@ -105,7 +179,7 @@ def fetch(token, url=URL, timeout=15):
         "Authorization": "Bearer " + token, "anthropic-beta": "oauth-2025-04-20",
         "Accept": "application/json", "User-Agent": "audio-mixer"})
     with urllib.request.build_opener(_NoRedirect).open(req, timeout=timeout) as r:
-        return parse(r.read(MAX_BODY))
+        return r.read(MAX_BODY)
 
 
 class Usage:
@@ -116,6 +190,7 @@ class Usage:
         self.url = url
         self.limits = {}               # as parse() returns them
         self.problem = None            # short text for the key while there is nothing to show
+        self.shape = None              # layout of the last answer, see shape()
         self.hist = collections.defaultdict(lambda: collections.deque(maxlen=36))
         self._next = self._last = 0.0
         self._busy = False
@@ -142,7 +217,12 @@ class Usage:
         try:
             token, problem = read_token()
             if token:
-                limits = fetch(token, self.url)
+                body = fetch(token, self.url)
+                limits = parse(body)
+                try:
+                    self.shape = shape(json.loads(body))
+                except (ValueError, TypeError):
+                    self.shape = None
                 if not limits:
                     problem = "No data"
         except urllib.error.HTTPError as e:
@@ -160,14 +240,25 @@ class Usage:
                 self._next = time.monotonic() + RETRY
             self._busy = False
 
+    def report(self, now=None):
+        """What `ctl claude` prints: every limit read so far, by its id (as used in a key's "limit")."""
+        now = now or time.time()
+        return {"limits": {k: {"used": round(v["used"], 1),
+                               "resets_in": None if v["resets"] is None else fmt_left(v["resets"] - now)}
+                           for k, v in sorted(self.limits.items())},
+                "fable": resolve("fable", self.limits) if resolve("fable", self.limits) in self.limits else None,
+                "problem": self.problem, "shape": self.shape}
+
     def options(self):
         """[(label, limit id)] for the key editor: the usual limits, then any other the account reports."""
-        extra = sorted(k for k in self.limits if k not in _KNOWN)
-        return [(lab, lid) for lab, lid, _s in LIMITS] + [(_title(k), k) for k in extra]
+        extra = sorted(k for k in self.limits if k not in _KNOWN and k != resolve("fable", self.limits))
+        return [(lab, lid) for lab, lid, _s in LIMITS] + [
+            ("Weekly limit · " + self.limits[k]["name"] if self.limits[k].get("name") else _title(k), k)
+            for k in extra]
 
     def view(self, limit_id, now=None):
         """What a key shows for one limit: value, sub line, 0-1 fraction and the history for its graph."""
-        lid = limit_id or DEFAULT
+        lid = resolve(limit_id or DEFAULT, self.limits)
         v = self.limits.get(lid)
         if v is None:
             sub = self.problem or ("Not on this plan" if self.limits else "")
