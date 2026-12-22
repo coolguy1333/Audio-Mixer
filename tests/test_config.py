@@ -114,6 +114,22 @@ class DamagedAndImported(unittest.TestCase):
         self.assertEqual(sorted(cfg["profiles"]), ["Play", "Work"])
 
 
+class OpenFileLimit(unittest.TestCase):
+    def test_drop_ins_are_written_once_and_then_found(self):
+        import tempfile
+        import amx_system
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(amx_system.nofile_raised(d))
+            files = amx_system.raise_nofile(d)
+            self.assertEqual([os.path.relpath(f, d) for f in files],
+                             [os.path.join("pipewire.service.d", "nofile.conf"),
+                              os.path.join("pipewire-pulse.service.d", "nofile.conf")])
+            for f in files:
+                with open(f) as fh:
+                    self.assertIn("[Service]\nLimitNOFILE=65536\n", fh.read())
+            self.assertTrue(amx_system.nofile_raised(d))
+
+
 class EveryPageKeys(unittest.TestCase):
     """Deck keys that stay in their slot on every page (amx_system.deck_*)."""
 
