@@ -113,6 +113,24 @@ class NoOwnerDetails(unittest.TestCase):
         self.assertEqual(problems, [], "Owner-specific details found; use the placeholders in this file's docstring:\n"
                          + "\n".join(problems[:200]))
 
+    def test_no_owner_login(self):
+        """The owner's local account name (stored reversed, so this file doesn't contain it either) must not
+        appear in any tracked file or file name: app IDs use the public GitHub name instead."""
+        login = "".join(reversed("fnoswal")).encode()
+        found = []
+        for path in tracked_files():
+            if login in path.encode().lower():
+                found.append(f"{path}: in the file name")
+            try:
+                with open(os.path.join(ROOT, path), "rb") as f:
+                    data = f.read().lower()
+            except OSError:
+                continue
+            for n, line in enumerate(data.split(b"\n"), 1):
+                if login in line:
+                    found.append(f"{path}:{n}")
+        self.assertEqual(found, [], "The owner's account name is in:\n" + "\n".join(found[:200]))
+
 
 if __name__ == "__main__":
     unittest.main()

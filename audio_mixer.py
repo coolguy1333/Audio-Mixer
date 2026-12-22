@@ -40,7 +40,7 @@ import amx_games  # noqa: E402
 import amx_system  # noqa: E402
 import amx_themes  # noqa: E402
 
-APP_ID = "io.github.lawsonf.AudioMixer"
+APP_ID = ext.APP_ID
 CONF = os.environ.get("AMX_CONFIG") or os.path.join(
     GLib.get_user_config_dir(), "audio-mixer", "config.json")
 FULL = 65536  # pulse "100%"
@@ -5917,9 +5917,28 @@ def ctl_main(args):
     return 0
 
 
+def hand_over_to_running(show):
+    """True when a mixer is already running here (its control socket answers); show=True also brings up its
+    window. GApplication only finds a running copy with the same app ID, and one started under an earlier ID
+    would otherwise get a second mixer next to it, both rebuilding the same audio devices."""
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(2)
+            s.connect(os.path.join(amx_system.runtime_dir(), "audio-mixer.sock"))
+            if show:
+                s.sendall(json.dumps({"cmd": "window", "action": "show"}).encode() + b"\n")
+                s.recv(4096)
+    except OSError:
+        return False
+    return True
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "ctl":
         sys.exit(ctl_main(sys.argv[2:]))
+    ext.migrate_autostart()                 # start-at-login entries from an earlier app ID
+    if hand_over_to_running(show="--hidden" not in sys.argv[1:]):
+        sys.exit(0)
     app = App()
     if "--hidden" in sys.argv[1:]:          # start in the tray (used by the login autostart entry)
         sys.argv.remove("--hidden")

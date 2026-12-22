@@ -10,7 +10,7 @@ mkdir -p "$out/fx" "$out/packaging"
 cp audio_mixer.py amx_*.py README.md LICENSE "$out/"          # every amx_ module, so none can be left out
 cp fx/amx_fx.c "$out/fx/"
 cp -r assets opendeck "$out/"
-cp packaging/io.github.lawsonf.AudioMixer.desktop "$out/packaging/"
+cp packaging/io.github.coolguy1333.AudioMixer.desktop "$out/packaging/"
 cp packaging/linux/install.sh packaging/linux/uninstall.sh "$out/"
 chmod 755 "$out/install.sh" "$out/uninstall.sh" "$out/audio_mixer.py"
 find "$out" -name __pycache__ -prune -exec rm -rf {} +
