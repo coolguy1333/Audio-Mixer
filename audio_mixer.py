@@ -1523,6 +1523,14 @@ def dropdown(options, selected_value, on_change):
     return dd
 
 
+def switch_row(title, subtitle, switch):
+    """A boxed-list row with a switch at its end; clicking the row flips it."""
+    row = Adw.ActionRow(title=title, subtitle=subtitle)
+    row.add_suffix(switch)
+    row.set_activatable_widget(switch)
+    return row
+
+
 def clickable(widget, fn):
     g = Gtk.GestureClick()
     g.connect("released", lambda *_: fn())
@@ -3174,7 +3182,7 @@ class DeckView(Gtk.Box):
         dsw = Gtk.ScrolledWindow(propagate_natural_height=True, propagate_natural_width=True)
         dsw.set_child(self.device)          # a big deck (XL, custom) scrolls; the buttons above stay in reach
         self.append(dsw)
-        self.pagebar = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)
+        self.pagebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, halign=Gtk.Align.CENTER)
         self.append(self.pagebar)
         self.build()
 
@@ -3272,7 +3280,9 @@ class DeckView(Gtk.Box):
             btn.connect("clicked", lambda *_: self.go(target))
             self._page_drop_target(btn, target, switch_on_hover=True)
             return btn
-        self.pagebar.append(nav_button("go-previous-symbolic", "Previous page", cur - 1))
+        nav = Gtk.Box(spacing=8, halign=Gtk.Align.CENTER)       # stays centred; the edit hint goes under it
+        self.pagebar.append(nav)
+        nav.append(nav_button("go-previous-symbolic", "Previous page", cur - 1))
         mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         mid.append(Gtk.Label(label=self.page()["name"], css_classes=["deck-page-name"]))
         dots = Gtk.Box(spacing=2, halign=Gtk.Align.CENTER)
@@ -3284,13 +3294,13 @@ class DeckView(Gtk.Box):
             self._page_drop_target(b, i, switch_on_hover=True, drop_to_free_slot=True)
             dots.append(b)
         mid.append(dots)
-        self.pagebar.append(mid)
-        self.pagebar.append(nav_button("go-next-symbolic", "Next page", cur + 1))
-        self.pagebar.append(self._page_menu())
+        nav.append(mid)
+        nav.append(nav_button("go-next-symbolic", "Next page", cur + 1))
+        nav.append(self._page_menu())
         if self.edit_mode:
             self.pagebar.append(Gtk.Label(
                 label="Drag keys to move them · hover a page dot to carry a key to another page",
-                css_classes=["sub"], margin_start=10))
+                css_classes=["sub"]))
 
     def _page_menu(self):
         """⋯ menu: new, duplicate, rename, move, delete the current page."""
@@ -4775,6 +4785,7 @@ class MixerWindow(Adw.ApplicationWindow):
         # right: tabs
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, css_classes=["cell"],
                         hexpand=True, margin_bottom=4)
+        right.set_size_request(680, -1)     # the same width for every tab, and for channels and mixes
         body.append(right)
         tabs = Gtk.Box(css_classes=["linked"], halign=Gtk.Align.START)
         stack = Gtk.Stack(vexpand=True)
@@ -4920,20 +4931,12 @@ class MixerWindow(Adw.ApplicationWindow):
 
             def fill_settings():
                 clear(sp)
-                r = Gtk.Box(spacing=12)
-                r.append(Gtk.Label(label="Mute mix", hexpand=True, xalign=0))
+                top = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+                sp.append(top)
                 sw_mute = Gtk.Switch(active=obj["mute"], valign=Gtk.Align.CENTER)
                 sw_mute.connect("notify::active", lambda s, _p: set_mute(s.get_active()))
-                r.append(sw_mute)
-                sp.append(r)
+                top.append(switch_row("Mute mix", "", sw_mute))
                 has_mic = "mic" in obj["outputs"]
-                r2 = Gtk.Box(spacing=12)
-                lb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-                lb.append(Gtk.Label(label="Default microphone", xalign=0))
-                lb.append(Gtk.Label(label="Apps that use the system default record this mix"
-                                    if has_mic else "Add the “Virtual microphone” output first",
-                                    xalign=0, css_classes=["sub"]))
-                r2.append(lb)
                 sw_def = Gtk.Switch(active=bool(obj.get("default_mic")) and has_mic,
                                     sensitive=has_mic, valign=Gtk.Align.CENTER)
 
@@ -4945,8 +4948,9 @@ class MixerWindow(Adw.ApplicationWindow):
                     self.changed()
                     eng.reconcile()
                 sw_def.connect("notify::active", set_default_mic)
-                r2.append(sw_def)
-                sp.append(r2)
+                top.append(switch_row("Default microphone",
+                                      "Apps that use the system default record this mix" if has_mic
+                                      else "Add the “Virtual microphone” output first", sw_def))
                 sp.append(Gtk.Label(
                     label=(f"Apps can pick “{obj['name']} (mic)” as their microphone." if has_mic else
                            f"Apps can record “Monitor of {obj['name']} (mix)”; add the Virtual microphone "
@@ -5160,15 +5164,12 @@ class MixerWindow(Adw.ApplicationWindow):
             add_tab("effects", "Effects", self._fx_tab(obj, "effects", fx_builds), group)
             add_tab("creative", "Creative", self._fx_tab(obj, "creative", fx_builds), group)
             sp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-            r = Gtk.Box(spacing=12)
-            r.append(Gtk.Label(label="Mute channel", hexpand=True, xalign=0))
+            top = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+            sp.append(top)
             sw_mute = Gtk.Switch(active=obj["mute"], valign=Gtk.Align.CENTER)
             sw_mute.connect("notify::active", lambda s, _p: set_mute(s.get_active()))
-            r.append(sw_mute)
-            sp.append(r)
+            top.append(switch_row("Mute channel", "", sw_mute))
             if obj["type"] == "virtual":
-                sr = Gtk.Box(spacing=12)
-                sr.append(Gtk.Label(label="Catch all system sounds", hexpand=True, xalign=0))
                 ssw = Gtk.Switch(active=bool(obj.get("system")), valign=Gtk.Align.CENTER)
 
                 def set_system(sw, _p):
@@ -5182,8 +5183,8 @@ class MixerWindow(Adw.ApplicationWindow):
                     self.changed()
                     eng.reconcile()
                 ssw.connect("notify::active", set_system)
-                sr.append(ssw)
-                sp.append(sr)
+                top.append(switch_row("Catch all system sounds",
+                                      "Everything that isn't assigned to another channel plays here", ssw))
             if obj["type"] == "hw":
                 desc = next((x.get("description") for x in eng.sources if x["name"] == obj["source"]),
                             None) or f"{obj['source']} (not connected)"
@@ -5253,10 +5254,10 @@ class MixerWindow(Adw.ApplicationWindow):
                 ed = fxm.effects_editor(obj, self.fx_edit)
             else:
                 ed = fxm.rack_editor(obj, self.fx_edit, self.fx_edit, self.toast, holder)
-                pop = Gtk.Button(label="Open the rack in its own window", css_classes=["flat"],
-                                 halign=Gtk.Align.END)
+                pop = Gtk.Button(css_classes=["flat"], tooltip_text="Open the rack in its own window")
+                pop.set_child(pill_button("window-new-symbolic", "Own window"))
                 pop.connect("clicked", lambda *_: self.open_rack_window(obj))
-                holder.append(pop)
+                ed.get_first_child().append(pop)          # at the end of the rack's own button row
             ed.set_vexpand(True)
             holder.append(ed)
             if not self.eng.fx.ok:
@@ -5348,9 +5349,15 @@ class MixerWindow(Adw.ApplicationWindow):
         if not apps:
             self.apps_box.append(Adw.ActionRow(
                 title="Nothing playing", subtitle="Apps show up here while they make sound"))
+        def what(name, media):       # the stream's own title, unless it says nothing ("playback stream")
+            m = (media or "").strip()
+            dull = m.lower() in ("", name.lower(), "playback", "playback stream", "audio stream", "record",
+                                 "record stream", "capture stream", "audio", "stream") or m.startswith("/dev/")
+            return "" if dull else GLib.markup_escape_text(m)
         for a in apps:
-            row = Adw.ActionRow(title=GLib.markup_escape_text(a["name"]),
-                                subtitle=GLib.markup_escape_text(a["media"]))
+            row = Adw.ActionRow(title=GLib.markup_escape_text(a["name"]), subtitle=what(a["name"], a["media"]),
+                                title_lines=1, subtitle_lines=1)
+            row.add_prefix(Gtk.Image(icon_name="audio-volume-high-symbolic"))
 
             def route(v, a=a):
                 ch = next((c for c in self.cfg["channels"]
@@ -5374,8 +5381,8 @@ class MixerWindow(Adw.ApplicationWindow):
                 title="No apps are recording", subtitle="Apps show up here while they use a microphone"))
         in_opts = eng.input_options()
         for r in recs:
-            row = Adw.ActionRow(title=GLib.markup_escape_text(r["name"]),
-                                subtitle=GLib.markup_escape_text(r["media"]))
+            row = Adw.ActionRow(title=GLib.markup_escape_text(r["name"]), subtitle=what(r["name"], r["media"]),
+                                title_lines=1, subtitle_lines=1)
             row.add_prefix(Gtk.Image(icon_name="audio-input-microphone-symbolic"))
 
             def pick_input(v, r=r):

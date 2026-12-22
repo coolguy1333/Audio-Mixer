@@ -641,8 +641,7 @@ class SoundboardPage(Gtk.Box):
             return
         top = Gtk.Box(spacing=10)
         top.append(Gtk.Label(label="Soundboard", xalign=0, hexpand=True, css_classes=["page-title"]))
-        stop = Gtk.Button(css_classes=["destructive-action"], valign=Gtk.Align.CENTER,
-                          tooltip_text="Stop every sound (Esc)")
+        self.stop_btn = stop = Gtk.Button(valign=Gtk.Align.CENTER, tooltip_text="Stop every sound (Esc)")
         stop.set_child(Gtk.Label(label="Stop all"))
         stop.connect("clicked", lambda *_: board.stop_all())
         add = Gtk.Button(css_classes=["suggested-action"], valign=Gtk.Align.CENTER)
@@ -706,6 +705,10 @@ class SoundboardPage(Gtk.Box):
             for w in self.waves:
                 w.queue_draw()
         self._was_playing = bool(self.board.playing)
+        stop = getattr(self, "stop_btn", None)
+        if stop is not None and self.get_mapped():       # red only while there is something to stop
+            self.board._prune()
+            (stop.add_css_class if self.board.playing else stop.remove_css_class)("destructive-action")
         return True
     _was_playing = False
 
@@ -804,7 +807,8 @@ class SoundboardPage(Gtk.Box):
         if not sounds:
             self.flow.append(Gtk.Label(label="No sounds yet." if self.popped else
                                        "No sounds yet. Drop audio files here, use “+ Add sounds”, or "
-                                       "“Find sounds online”.", css_classes=["sub"], margin_top=12 if self.popped else 40))
+                                       "“Find sounds online”.", css_classes=["sub"], wrap=True,
+                                       justify=Gtk.Justification.CENTER, margin_top=12 if self.popped else 40))
             return
         for s in sounds:
             self.flow.append(self.mini_pad(s) if self.popped else self.pad(s))
