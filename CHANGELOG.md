@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.0...v2.3.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* keep mix and channel names in view, theme-aware graphs, layout leftovers ([4348c2f](https://github.com/coolguy1333/Audio-Mixer/commit/4348c2f31326fa82388abd43097bf99d98f35e60))
+* keep mix and channel names in view, theme-aware graphs, layout leftovers ([cb4a510](https://github.com/coolguy1333/Audio-Mixer/commit/cb4a5100e128d25bc1caf2f38d60a8d1f6fa2338))
+
 ## [2.3.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.2.0...v2.3.0) (2026-12-22)
 
 
