@@ -220,6 +220,21 @@ class Reading(unittest.TestCase):
         self.assertEqual((fresh.view("five_hour")["value"], fresh.view("five_hour")["sub"]), ("–", "No sign-in"))
         self.assertEqual(len([h for h in _Endpoint.seen if h.get("Authorization") is None]), 0)
 
+    def test_too_many_requests_backs_off_longer_each_time(self):
+        import time
+        u = self.usage()
+        _Endpoint.code = 429
+        self.read(u)
+        first = u._next - time.monotonic()
+        self.assertTrue(amx_claude.BUSY - 5 < first <= amx_claude.BUSY, first)
+        u.refresh_soon()                                                    # a key press does not cut it short
+        self.assertFalse(self.read(u, force=False))
+        self.read(u)
+        self.assertTrue(u._next - time.monotonic() > amx_claude.BUSY * 2 - 5)
+        _Endpoint.code = 200
+        self.read(u)
+        self.assertEqual((u.problem, u._busy_n, u._hold), (None, 0, 0.0))
+
     def test_sign_in_is_not_sent_along_a_redirect(self):
         u = self.usage(path="/redirect")
         self.read(u)

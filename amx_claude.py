@@ -19,6 +19,8 @@ import urllib.request
 URL = "https://api.anthropic.com/api/oauth/usage"
 EVERY = 180            # seconds between reads while a key is showing
 RETRY = 60             # after a failed read
+BUSY = 300             # after "too many requests": this long, doubling each time, at most BUSY_MAX
+BUSY_MAX = 1800
 MAX_BODY = 1 << 18
 
 # What the key can show, in menu order: (label in the editor, limit id, label on the key)
@@ -193,6 +195,7 @@ class Usage:
         self.shape = None              # layout of the last answer, see shape()
         self.hist = collections.defaultdict(lambda: collections.deque(maxlen=36))
         self._next = self._last = 0.0
+        self._hold, self._busy_n = 0.0, 0      # no reads before _hold; 429s in a row
         self._busy = False
         self._lock = threading.Lock()
 
@@ -210,10 +213,10 @@ class Usage:
     def refresh_soon(self):
         """A key press: read again now, but at most every 20 seconds."""
         with self._lock:
-            self._next = min(self._next, self._last + 20)
+            self._next = max(self._hold, min(self._next, self._last + 20))   # (never inside a back-off)
 
     def _read(self):
-        problem, limits = None, None
+        problem, limits, wait = None, None, RETRY
         try:
             token, problem = read_token()
             if token:
@@ -227,17 +230,28 @@ class Usage:
                     problem = "No data"
         except urllib.error.HTTPError as e:
             problem = "Open Claude" if e.code in (401, 403) else "Busy" if e.code == 429 else f"Error {e.code}"
+            if e.code == 429:                    # asked too often: back off, as long as the server says
+                try:
+                    asked = float(e.headers.get("Retry-After") or 0)
+                except (TypeError, ValueError):
+                    asked = 0
+                wait = min(BUSY_MAX, max(asked, BUSY * 2 ** min(self._busy_n, 8)))
             e.close()
         except Exception:                        # offline, timeout, TLS: try again later
             problem = "Offline"
         with self._lock:
             if limits:
                 self.limits, self.problem = limits, None
+                self._busy_n, self._hold = 0, 0.0
                 for k, v in limits.items():
                     self.hist[k].append(v["used"])
             else:
                 self.problem = problem
-                self._next = time.monotonic() + RETRY
+                self._next = time.monotonic() + wait
+                if problem == "Busy":
+                    self._busy_n, self._hold = self._busy_n + 1, self._next
+                else:
+                    self._busy_n, self._hold = 0, 0.0
             self._busy = False
 
     def report(self, now=None):
