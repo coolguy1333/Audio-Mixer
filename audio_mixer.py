@@ -2445,6 +2445,7 @@ def normalize_deck(cfg):
     if not d.get("pages"):
         d["pages"] = [{"name": "Page 1", "keys": {}}]
     d["page"] = max(0, min(int(d["page"]), len(d["pages"]) - 1))
+    amx_system.deck_pinned(d)                    # the keys on every page: there, and only real keys
     cfg["deck"] = d
     return d
 
@@ -2923,6 +2924,10 @@ class DeckKey(Gtk.DrawingArea):
         cr.translate(x0, y0)
         self._content(cr, iw, ih, v, edit)
         cr.restore()
+        if edit and v is not None and self.deck.pinned(self.r, self.c):   # on every page: a dot in the corner
+            cr.arc(w - 10.5, 10.5, 2.6, 0, 2 * math.pi)
+            cr.set_source_rgba(1, 1, 1, 0.85)
+            cr.fill()
         if self.down:
             _rr(cr, x0, y0, iw, ih, 11)
             cr.set_source_rgba(0, 0, 0, 0.3)
@@ -3173,18 +3178,22 @@ class DeckView(Gtk.Box):
         return self.d["pages"][self.d["page"]]
 
     def key(self, r, c):
-        return self.page()["keys"].get(f"{r},{c}")
+        return amx_system.deck_key(self.d, self.d["page"], f"{r},{c}")
 
     def set_key(self, r, c, k):
-        if k:
-            self.page()["keys"][f"{r},{c}"] = k
-        else:
-            self.page()["keys"].pop(f"{r},{c}", None)
+        amx_system.deck_set_key(self.d, self.d["page"], f"{r},{c}", k)
+
+    def pinned(self, r, c):
+        """Is the key in this slot one that shows on every page?"""
+        return f"{r},{c}" in amx_system.deck_pinned(self.d)
+
+    def slots(self):
+        return [f"{r},{c}" for r in range(self.d["rows"]) for c in range(self.d["cols"])]
 
     def uses(self, actions):
         """Does the visible page contain any key of these actions?"""
-        return self.get_mapped() and any((k or {}).get("action") in actions
-                                         for k in self.page()["keys"].values())
+        return self.get_mapped() and any((self.key(r, c) or {}).get("action") in actions
+                                         for r in range(self.d["rows"]) for c in range(self.d["cols"]))
 
     def go(self, n):
         self.d["page"] = n % len(self.d["pages"])
@@ -3391,26 +3400,19 @@ class DeckView(Gtk.Box):
 
     # ---- key operations
     def first_free(self, page_idx):
-        keys = self.d["pages"][page_idx]["keys"]
+        keys, every = self.d["pages"][page_idx]["keys"], amx_system.deck_pinned(self.d)
         for r in range(self.d["rows"]):
             for c in range(self.d["cols"]):
-                if f"{r},{c}" not in keys:
+                if f"{r},{c}" not in keys and f"{r},{c}" not in every:
                     return r, c
         return None
 
     def move_key(self, sp, sr, sc, dp, dr, dc):
         """Move a key; if the destination is taken the two keys swap places."""
-        pages = self.d["pages"]
-        if not (0 <= sp < len(pages) and 0 <= dp < len(pages)):
+        if not amx_system.deck_move_key(self.d, sp, f"{sr},{sc}", dp, f"{dr},{dc}"):
+            if f"{dr},{dc}" in amx_system.deck_pinned(self.d) and f"{sr},{sc}" not in amx_system.deck_pinned(self.d):
+                self.win.toast("That slot holds a key that is on every page")
             return False
-        src, dst = pages[sp]["keys"], pages[dp]["keys"]
-        a = src.pop(f"{sr},{sc}", None)
-        if a is None:
-            return False
-        b = dst.pop(f"{dr},{dc}", None)
-        dst[f"{dr},{dc}"] = a
-        if b is not None:
-            src[f"{sr},{sc}"] = b
         self.win.changed()
         self.win.deck_page_changed()
         return True
@@ -3430,7 +3432,7 @@ class DeckView(Gtk.Box):
         if not key or slot is None:
             self.win.toast("This page is full")
             return False
-        self.page()["keys"][f"{slot[0]},{slot[1]}"] = copy.deepcopy(key)
+        self.page()["keys"][f"{slot[0]},{slot[1]}"] = copy.deepcopy(key)       # the copy is this page's own
         self.win.changed()
         self.win.refresh_decks()
         return True
@@ -3719,12 +3721,24 @@ class DeckView(Gtk.Box):
                                                "and an image sits behind the numbers.",
                                          wrap=True, xalign=0, css_classes=["sub"]))
                 box.append(Gtk.Separator(margin_top=4, margin_bottom=2))
+                every = Gtk.Switch(active=self.pinned(r, c), valign=Gtk.Align.CENTER, halign=Gtk.Align.END)
+
+                def set_every(sw, _p):
+                    if amx_system.deck_pin(self.d, self.d["page"], f"{r},{c}", sw.get_active(), self.slots()):
+                        self.win.changed()
+                        self.win.refresh_decks()
+                        GLib.idle_add(lambda: (fill(), False)[1])
+                every.connect("notify::active", set_every)
+                row("Every page", every)
+                box.append(Gtk.Label(label="On: this key stays in this slot on every page of the deck "
+                                           "(handy for page keys, mute or Claude usage).",
+                                     wrap=True, xalign=0, max_width_chars=44, css_classes=["sub"]))
                 tools = Gtk.Box(spacing=6, homogeneous=True)
                 dup = Gtk.Button(tooltip_text="Copy this key into the next free slot")
                 dup.set_child(pill_button("edit-copy-symbolic", "Duplicate"))
                 dup.connect("clicked", lambda *_: (pop.popdown(), self.duplicate_key(r, c)))
                 tools.append(dup)
-                mv = Gtk.MenuButton(tooltip_text="Send this key to another page")
+                mv = Gtk.MenuButton(tooltip_text="Send this key to another page", sensitive=not self.pinned(r, c))
                 mv.set_child(pill_button("go-jump-symbolic", "Move to…"))
                 mvpop = Gtk.Popover()
                 mvbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, margin_top=6,

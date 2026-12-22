@@ -114,6 +114,68 @@ class DamagedAndImported(unittest.TestCase):
         self.assertEqual(sorted(cfg["profiles"]), ["Play", "Work"])
 
 
+class EveryPageKeys(unittest.TestCase):
+    """Deck keys that stay in their slot on every page (amx_system.deck_*)."""
+
+    def deck(self):
+        return {"cols": 2, "rows": 2, "page": 0, "pages": [
+            {"name": "A", "keys": {"0,0": {"action": "page", "mode": "next"}, "0,1": {"action": "stat", "stat": "cpu"}}},
+            {"name": "B", "keys": {"0,0": {"action": "media"}, "1,0": {"action": "url", "url": "x"}}}]}
+
+    SLOTS = ["0,0", "0,1", "1,0", "1,1"]
+
+    def test_pin_shows_everywhere_and_unpin_loses_nothing(self):
+        import amx_system as s
+        d = self.deck()
+        self.assertTrue(s.deck_pin(d, 0, "0,0", True))
+        self.assertFalse(s.deck_pin(d, 0, "0,0", True))                     # already
+        self.assertFalse(s.deck_pin(d, 0, "1,1", True))                     # nothing there
+        self.assertEqual([s.deck_key(d, p, "0,0")["action"] for p in (0, 1)], ["page", "page"])
+        self.assertEqual(d["pages"][1]["keys"]["0,0"]["action"], "media")   # covered, not deleted
+        s.deck_set_key(d, 1, "0,0", {"action": "page", "mode": "prev"})     # edited on page B: still one key
+        self.assertEqual(s.deck_key(d, 0, "0,0")["mode"], "prev")
+        self.assertTrue(s.deck_pin(d, 1, "0,0", False, self.SLOTS))         # back to page B only
+        self.assertEqual(d["pinned"], {})
+        self.assertEqual(d["pages"][1]["keys"]["0,0"]["action"], "page")
+        self.assertEqual(d["pages"][1]["keys"]["0,1"]["action"], "media")   # the covered key moved to a free slot
+        self.assertIsNone(s.deck_key(d, 0, "0,0"))
+        self.assertFalse(s.deck_pin(d, 0, "0,0", False, self.SLOTS))
+
+    def test_clearing_and_moving(self):
+        import amx_system as s
+        d = self.deck()
+        s.deck_pin(d, 0, "0,0", True)
+        self.assertFalse(s.deck_move_key(d, 0, "0,1", 0, "0,0"))            # a page's key onto an every-page key
+        self.assertTrue(s.deck_move_key(d, 1, "0,0", 1, "1,1"))             # the every-page key moves, everywhere
+        self.assertEqual(list(d["pinned"]), ["1,1"])
+        self.assertEqual(s.deck_key(d, 0, "1,1")["action"], "page")
+        self.assertTrue(s.deck_move_key(d, 0, "0,1", 1, "1,0"))             # ordinary keys still swap
+        self.assertEqual((d["pages"][1]["keys"]["1,0"]["action"], d["pages"][0]["keys"]["0,1"]["action"]),
+                         ("stat", "url"))
+        self.assertFalse(s.deck_move_key(d, 0, "0,0", 5, "0,0"))
+        s.deck_set_key(d, 0, "1,1", None)                                   # clearing it takes it off every page
+        self.assertEqual(d["pinned"], {})
+
+    def test_damaged_and_imported(self):
+        import amx_system as s
+        for bad in (None, 5, [], "x"):
+            d = dict(self.deck(), pinned=bad)
+            self.assertEqual(s.deck_pinned(d), {})
+        d = dict(self.deck(), pinned={"0,0": "junk", "1,1": {"action": "command", "command": "id"}})
+        self.assertEqual(list(s.deck_pinned(d)), ["1,1"])
+        self.assertEqual(s.deck_commands({"deck": d}), ["id"])              # shown before a configuration is imported
+        self.assertEqual(s.strip_deck_commands({"deck": d}), 1)
+        self.assertEqual(d["pinned"], {})
+
+    @unittest.skipIf(sys.platform == "win32", "the Linux mixer's profiles")
+    def test_profile_rename_reaches_every_page_keys(self):
+        from test_security import _extras
+        cfg = {"profiles": {"Gaming": {"channels": []}}, "profile": "Gaming",
+               "deck": dict(self.deck(), pinned={"1,1": {"action": "profile", "profile": "Gaming"}})}
+        self.assertTrue(_extras().rename_profile(cfg, "Gaming", "Play"))
+        self.assertEqual(cfg["deck"]["pinned"]["1,1"]["profile"], "Play")
+
+
 @unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
 class LoadConfig(unittest.TestCase):
     def test_no_mixes_gets_one_instead_of_a_fresh_setup(self):
