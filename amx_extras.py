@@ -1261,7 +1261,8 @@ def rename_profile(cfg, old, new):
     if cfg.get("profile") == old:
         cfg["profile"] = new
     deck = cfg.get("deck") if isinstance(cfg.get("deck"), dict) else {}
-    for page in deck.get("pages") or []:
+    every = deck.get("pinned") if isinstance(deck.get("pinned"), dict) else {}
+    for page in (deck.get("pages") or []) + [{"keys": every}]:
         for key in (page.get("keys") or {}).values() if isinstance(page, dict) else ():
             if isinstance(key, dict) and key.get("action") == "profile" and key.get("profile") == old:
                 key["profile"] = new

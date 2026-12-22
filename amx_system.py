@@ -50,11 +50,88 @@ def quiet_wheel(scale):
     return scale
 
 
+# --------------------------------------------------------------------------- deck keys on every page
+# deck["pinned"] holds the keys that show on every page, by slot ("row,col"), next to each page's own
+# keys. A pinned key covers whatever a page has in that slot; the covered key is kept and shows again
+# when the pin is removed.
+def deck_pinned(deck):
+    """The deck's every-page keys (made, or repaired, when the stored value isn't usable)."""
+    p = deck.get("pinned")
+    if not isinstance(p, dict):
+        p = deck["pinned"] = {}
+    for pos in [k for k, v in p.items() if not isinstance(v, dict) or not isinstance(k, str)]:
+        del p[pos]
+    return p
+
+
+def deck_key(deck, page, pos):
+    """The key showing in a slot of a page: the every-page key there, else the page's own."""
+    return deck_pinned(deck).get(pos) or deck["pages"][page]["keys"].get(pos)
+
+
+def deck_set_key(deck, page, pos, key):
+    """Store (or with None, empty) the key showing in a slot: an every-page key stays one."""
+    pinned = deck_pinned(deck)
+    keys = pinned if pos in pinned else deck["pages"][page]["keys"]
+    if key:
+        keys[pos] = key
+    else:
+        keys.pop(pos, None)
+
+
+def deck_pin(deck, page, pos, on, slots=()):
+    """Put the key in a slot on every page, or back on this page only. Taking it off every page puts it
+    on `page`; a key of that page it was covering moves to the first free slot in `slots` (all the
+    deck's slots, in order), so nothing is lost. False when there is no key to (un)pin."""
+    pinned, keys = deck_pinned(deck), deck["pages"][page]["keys"]
+    if on:
+        if pos in pinned or pos not in keys:
+            return False
+        pinned[pos] = keys.pop(pos)
+        return True
+    if pos not in pinned:
+        return False
+    key, covered = pinned.pop(pos), keys.get(pos)
+    keys[pos] = key
+    free = next((s for s in slots if s not in keys and s not in pinned), None)
+    if covered is not None and free is not None:
+        keys[free] = covered
+    return True
+
+
+def deck_move_key(deck, sp, spos, dp, dpos):
+    """Move the key showing in a slot; if the destination shows a key too, the two swap places. An
+    every-page key moves on every page (its page number doesn't matter); it only swaps with another
+    every-page key or an empty slot, and a page's key can't be dropped onto an every-page key."""
+    pages, pinned = deck["pages"], deck_pinned(deck)
+    if not (0 <= sp < len(pages) and 0 <= dp < len(pages)) or (sp, spos) == (dp, dpos):
+        return False
+    if spos in pinned:
+        if dpos in pinned:
+            pinned[spos], pinned[dpos] = pinned[dpos], pinned[spos]
+        else:
+            pinned[dpos] = pinned.pop(spos)
+        return True
+    if dpos in pinned:
+        return False
+    src, dst = pages[sp]["keys"], pages[dp]["keys"]
+    a = src.pop(spos, None)
+    if a is None:
+        return False
+    b = dst.pop(dpos, None)
+    dst[dpos] = a
+    if b is not None:
+        src[spos] = b
+    return True
+
+
 # --------------------------------------------------------------------------- deck keys that run commands
 def _deck_keys(cfg):
     deck = cfg.get("deck") if isinstance(cfg, dict) else None
     if not isinstance(deck, dict):
         return
+    if isinstance(deck.get("pinned"), dict):     # the keys on every page
+        yield from ((deck["pinned"], k) for k in list(deck["pinned"]))
     pages = deck.get("pages") if isinstance(deck.get("pages"), list) else []
     for page in pages:
         keys = page.get("keys") if isinstance(page, dict) else None
