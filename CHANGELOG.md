@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.3](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.2...v2.3.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* tidy the dialogs, Apps page, deck page bar and soundboard buttons ([4aebcaf](https://github.com/coolguy1333/Audio-Mixer/commit/4aebcaf3dc1312a39545bdb8e63012f71c0471f0))
+* tidy the dialogs, Apps page, deck page bar and soundboard buttons ([3b9eaa7](https://github.com/coolguy1333/Audio-Mixer/commit/3b9eaa7a3866fff09854ba6375d5ccbac5be172b))
+
 ## [2.3.2](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.1...v2.3.2) (2026-12-22)
 
 
