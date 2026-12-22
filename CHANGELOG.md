@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.2.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.1.0...v2.2.0) (2026-12-22)
+
+
+### Features
+
+* ctl claude lists the limits the Claude usage keys have read (--shape: how they are reported) ([aaad149](https://github.com/coolguy1333/Audio-Mixer/commit/aaad1493d53fb676dd570d704e97aa65cf3cea8f))
+* the Claude usage key can show the weekly Fable limit ([7b003bc](https://github.com/coolguy1333/Audio-Mixer/commit/7b003bcf362e010fb0900f2b7ef9289681dd636e))
+* the Claude usage key can show the weekly Fable limit ([aaad149](https://github.com/coolguy1333/Audio-Mixer/commit/aaad1493d53fb676dd570d704e97aa65cf3cea8f))
+
 ## [2.1.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.0.3...v2.1.0) (2026-12-21)
 
 
