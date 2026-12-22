@@ -1246,7 +1246,7 @@ def rack_editor(obj, changed, structural, toast=None, parent=None):
             b.connect("clicked", do_add)
             pbox.append(b)
     psw = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True,
-                             max_content_height=520)
+                             max_content_height=380)
     psw.set_child(pbox)
     pop.set_child(psw)
     add.set_popover(pop)
