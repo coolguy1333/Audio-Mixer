@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.2](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.1...v2.3.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* back off when the Claude usage service says "too many requests" ([5ef2040](https://github.com/coolguy1333/Audio-Mixer/commit/5ef2040c842907c9373be6a677ad709703b568b5))
+* back off when the Claude usage service says "too many requests" ([fd545ae](https://github.com/coolguy1333/Audio-Mixer/commit/fd545ae395dea7aab79b46f277c8716a1c3eff0d))
+
 ## [2.3.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.0...v2.3.1) (2026-12-22)
 
 
