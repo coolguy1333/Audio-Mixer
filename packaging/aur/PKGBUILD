@@ -67,10 +67,10 @@ exec python3 /usr/share/audio-mixer/audio_mixer.py "$@"
 SH
   chmod 755 "$pkgdir/usr/bin/$_pkgname"
 
-  install -Dm644 packaging/io.github.lawsonf.AudioMixer.desktop \
-    "$pkgdir/usr/share/applications/io.github.lawsonf.AudioMixer.desktop"
-  install -Dm644 assets/io.github.lawsonf.AudioMixer.svg \
-    "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.lawsonf.AudioMixer.svg"
+  install -Dm644 packaging/io.github.coolguy1333.AudioMixer.desktop \
+    "$pkgdir/usr/share/applications/io.github.coolguy1333.AudioMixer.desktop"
+  install -Dm644 assets/io.github.coolguy1333.AudioMixer.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.coolguy1333.AudioMixer.svg"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$_pkgname/README.md"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

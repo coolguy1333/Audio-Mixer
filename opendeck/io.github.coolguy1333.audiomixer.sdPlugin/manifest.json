@@ -1,7 +1,7 @@
 {
   "Name": "Audio Mixer",
   "Version": "1.0.0",
-  "Author": "lawsonf",
+  "Author": "coolguy1333",
   "Description": "Control the Audio Mixer app: channels, mixes, effects, soundboard and profiles.",
   "Icon": "icons/plugin",
   "Category": "Audio Mixer",
@@ -19,7 +19,7 @@
   "Actions": [
     {
       "Name": "Channel",
-      "UUID": "io.github.lawsonf.audiomixer.channel",
+      "UUID": "io.github.coolguy1333.audiomixer.channel",
       "Icon": "icons/channel",
       "Tooltip": "Mute or change the volume of a channel, on the master fader or in one mix.",
       "PropertyInspectorPath": "pi.html",
@@ -45,7 +45,7 @@
     },
     {
       "Name": "Mix",
-      "UUID": "io.github.lawsonf.audiomixer.mix",
+      "UUID": "io.github.coolguy1333.audiomixer.mix",
       "Icon": "icons/mix",
       "Tooltip": "Mute or change the volume of a mix (the level sent to its outputs).",
       "PropertyInspectorPath": "pi.html",
@@ -71,7 +71,7 @@
     },
     {
       "Name": "System sounds",
-      "UUID": "io.github.lawsonf.audiomixer.system",
+      "UUID": "io.github.coolguy1333.audiomixer.system",
       "Icon": "icons/system",
       "Tooltip": "Turn the catch-all on or off: all sounds not assigned to a channel go to System.",
       "PropertyInspectorPath": "pi.html",
@@ -88,7 +88,7 @@
     },
     {
       "Name": "Show mixer",
-      "UUID": "io.github.lawsonf.audiomixer.window",
+      "UUID": "io.github.coolguy1333.audiomixer.window",
       "Icon": "icons/window",
       "Tooltip": "Show or hide the Audio Mixer window (starts the mixer if it is not running).",
       "PropertyInspectorPath": "pi.html",
@@ -105,7 +105,7 @@
     },
     {
       "Name": "Soundboard sound",
-      "UUID": "io.github.lawsonf.audiomixer.sound",
+      "UUID": "io.github.coolguy1333.audiomixer.sound",
       "Icon": "icons/channel",
       "Tooltip": "Play (or stop) a soundboard sound.",
       "PropertyInspectorPath": "pi.html",
@@ -122,7 +122,7 @@
     },
     {
       "Name": "Effect on / off",
-      "UUID": "io.github.lawsonf.audiomixer.fx",
+      "UUID": "io.github.coolguy1333.audiomixer.fx",
       "Icon": "icons/mix",
       "Tooltip": "Switch an effect (noise suppression, gate, EQ, a rack unit, \u2026) on a channel or mix.",
       "PropertyInspectorPath": "pi.html",
@@ -139,7 +139,7 @@
     },
     {
       "Name": "Profile",
-      "UUID": "io.github.lawsonf.audiomixer.profile",
+      "UUID": "io.github.coolguy1333.audiomixer.profile",
       "Icon": "icons/system",
       "Tooltip": "Switch to a saved mixer profile.",
       "PropertyInspectorPath": "pi.html",

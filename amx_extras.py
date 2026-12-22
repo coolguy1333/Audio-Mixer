@@ -5,6 +5,7 @@ import json
 import math
 import os
 import random
+import re
 import shutil
 import subprocess
 import threading
@@ -1314,7 +1315,56 @@ def ctl_hint():
 
 
 # =========================================================================== start at login
-AUTOSTART_FILE = os.path.join(GLib.get_user_config_dir(), "autostart", "io.github.lawsonf.AudioMixer.desktop")
+APP_ID = "io.github.coolguy1333.AudioMixer"
+AUTOSTART_FILE = os.path.join(GLib.get_user_config_dir(), "autostart", APP_ID + ".desktop")
+# Earlier versions used another io.github.<name>.AudioMixer app ID; their autostart entries are taken over.
+OLD_APP_ID = re.compile(r"io\.github\.[A-Za-z0-9_-]+\.AudioMixer")
+AUTOSTART_COMMENT = "Wave Link style software mixer for PipeWire"
+
+
+def _our_entry(text):
+    """True for an autostart entry this mixer (or its user, by hand) wrote, not some other app's."""
+    for ln in text.split("\n"):
+        if ln.startswith("Exec=") and re.search(r"audio[-_]mixer", ln, re.I):
+            return True
+    return "\nComment=" + AUTOSTART_COMMENT in "\n" + text
+
+
+def migrate_autostart(autostart_file=None):
+    """Move a start-at-login entry written under an earlier app ID to the current name. Only the Icon= line
+    changes: the Exec= line (which may point at a wrapper script the user wrote) is kept as it is. If an entry
+    with the current name already exists, the old one is a duplicate and is removed. Returns what was done."""
+    target = autostart_file or AUTOSTART_FILE
+    folder, name = os.path.split(target)
+    try:
+        found = sorted(f for f in os.listdir(folder)
+                       if f != name and f.endswith(".desktop") and OLD_APP_ID.fullmatch(f[:-len(".desktop")]))
+    except OSError:
+        return []
+    done = []
+    for f in found:
+        old = os.path.join(folder, f)
+        try:
+            with open(old, encoding="utf-8") as fh:
+                text = fh.read()
+            if not _our_entry(text):
+                continue
+            if os.path.exists(target):
+                os.remove(old)
+                done.append(f"removed duplicate {f}")
+                continue
+            lines = text.split("\n")
+            lines = [("Icon=" + APP_ID) if ln.startswith("Icon=") and OLD_APP_ID.fullmatch(ln[5:].strip()) else ln
+                     for ln in lines]
+            with open(target + ".tmp", "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines))
+            shutil.copymode(old, target + ".tmp")
+            os.replace(target + ".tmp", target)
+            os.remove(old)
+            done.append(f"moved {f} to {name}")
+        except (OSError, ValueError):          # unreadable, or not UTF-8
+            continue
+    return done
 
 
 def autostart_enabled():
@@ -1335,8 +1385,8 @@ def set_autostart(on, hidden=True):
     os.makedirs(os.path.dirname(AUTOSTART_FILE), exist_ok=True)
     with open(AUTOSTART_FILE + ".tmp", "w") as f:
         f.write("[Desktop Entry]\nType=Application\nName=Audio Mixer\n"
-                "Comment=Wave Link style software mixer for PipeWire\n"
-                f"Exec={cmd}\nIcon=io.github.lawsonf.AudioMixer\nTerminal=false\n"
+                f"Comment={AUTOSTART_COMMENT}\n"
+                f"Exec={cmd}\nIcon={APP_ID}\nTerminal=false\n"
                 "X-GNOME-Autostart-enabled=true\n")
     os.replace(AUTOSTART_FILE + ".tmp", AUTOSTART_FILE)
 

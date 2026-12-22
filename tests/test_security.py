@@ -92,7 +92,7 @@ class RuntimeDir(unittest.TestCase):
 
     def test_opendeck_plugin_finds_the_same_socket(self):
         spec = importlib.util.spec_from_file_location(
-            "amx_plugin", os.path.join(ROOT, "opendeck", "io.github.lawsonf.audiomixer.sdPlugin", "plugin.py"))
+            "amx_plugin", os.path.join(ROOT, "opendeck", "io.github.coolguy1333.audiomixer.sdPlugin", "plugin.py"))
         with self.env():
             want = amx_system.runtime_dir()
             mod = importlib.util.module_from_spec(spec)
@@ -422,7 +422,7 @@ class PublicOnlyDownloads(unittest.TestCase):
 @unittest.skipUnless(shutil.which("node"), "needs node")
 class PropertyInspector(unittest.TestCase):
     def test_names_are_escaped(self):
-        with open(os.path.join(ROOT, "opendeck", "io.github.lawsonf.audiomixer.sdPlugin", "pi.html"),
+        with open(os.path.join(ROOT, "opendeck", "io.github.coolguy1333.audiomixer.sdPlugin", "pi.html"),
                   encoding="utf-8") as f:
             page = f.read()
         script = page.split("<script>", 1)[1].split("</script>", 1)[0]

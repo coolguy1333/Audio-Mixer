@@ -59,9 +59,17 @@ cat > "$bin/audio-mixer" <<SH
 exec python3 "$dest/audio_mixer.py" "\$@"
 SH
 chmod 755 "$bin/audio-mixer"
-sed "s|^Exec=.*|Exec=$bin/audio-mixer|" "$here/packaging/io.github.lawsonf.AudioMixer.desktop" \
-    > "$data/applications/io.github.lawsonf.AudioMixer.desktop"
-cp "$here/assets/io.github.lawsonf.AudioMixer.svg" "$data/icons/hicolor/scalable/apps/"
+sed "s|^Exec=.*|Exec=$bin/audio-mixer|" "$here/packaging/io.github.coolguy1333.AudioMixer.desktop" \
+    > "$data/applications/io.github.coolguy1333.AudioMixer.desktop"
+cp "$here/assets/io.github.coolguy1333.AudioMixer.svg" "$data/icons/hicolor/scalable/apps/"
+# menu entries and icons installed by earlier versions under another io.github.<name>.AudioMixer ID
+for f in "$data"/applications/io.github.*.AudioMixer.desktop; do
+    [ -f "$f" ] || continue
+    old=$(basename "$f" .desktop)
+    [ "$old" = io.github.coolguy1333.AudioMixer ] && continue
+    grep -Eq '^Exec=.*audio[-_]mixer' "$f" || continue      # only this mixer's own entries
+    rm -f "$f" "$data/icons/hicolor/scalable/apps/$old.svg"
+done
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$data/applications" || true
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$data/icons/hicolor" || true
 

@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 
-PLUGIN = "io.github.lawsonf.audiomixer"
+PLUGIN = "io.github.coolguy1333.audiomixer"
 A_CHANNEL, A_MIX = f"{PLUGIN}.channel", f"{PLUGIN}.mix"
 A_SYSTEM, A_WINDOW = f"{PLUGIN}.system", f"{PLUGIN}.window"
 A_SOUND, A_FX, A_PROFILE = f"{PLUGIN}.sound", f"{PLUGIN}.fx", f"{PLUGIN}.profile"
@@ -410,13 +410,13 @@ class Plugin:
     @staticmethod
     def launch_mixer():
         # the installed package's command, else its menu entry, else a checkout of the repo
-        desktop = any(os.path.exists(os.path.join(d, "applications", "io.github.lawsonf.AudioMixer.desktop"))
+        desktop = any(os.path.exists(os.path.join(d, "applications", "io.github.coolguy1333.AudioMixer.desktop"))
                       for d in [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")]
                       + (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":"))
         if shutil.which("audio-mixer"):
             cmd = ["audio-mixer"]
         elif desktop and shutil.which("gtk-launch"):
-            cmd = ["gtk-launch", "io.github.lawsonf.AudioMixer"]
+            cmd = ["gtk-launch", "io.github.coolguy1333.AudioMixer"]
         else:
             script = next((p for p in (os.path.expanduser(x) for x in (
                 "~/Projects/audio-mixer/audio_mixer.py", "~/audio-mixer/audio_mixer.py",

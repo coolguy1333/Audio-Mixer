@@ -146,16 +146,18 @@ python3 audio_mixer.py
 Optional desktop launcher (replace the path):
 
 ```ini
-# ~/.local/share/applications/io.github.lawsonf.AudioMixer.desktop
+# ~/.local/share/applications/io.github.coolguy1333.AudioMixer.desktop
 [Desktop Entry]
 Type=Application
 Name=Audio Mixer
 Exec=python3 /path/to/audio_mixer.py
-Icon=io.github.lawsonf.AudioMixer
+Icon=io.github.coolguy1333.AudioMixer
 Categories=AudioVideo;Audio;Mixer;
 ```
 
-Then copy `assets/io.github.lawsonf.AudioMixer.svg` to `~/.local/share/icons/hicolor/scalable/apps/`.
+Then copy `assets/io.github.coolguy1333.AudioMixer.svg` to `~/.local/share/icons/hicolor/scalable/apps/`.
+
+Older versions used a different app ID. If you made a launcher like this by hand, rename it and its icon to the names above (a **start at login** entry is renamed by the mixer itself).
 
 Settings are saved in `~/.config/audio-mixer/config.json`. If that file is ever damaged, the mixer keeps it as `config.json.broken-<date>`, starts with a fresh setup and tells you. Quitting from the tray or sidebar removes all virtual devices and restores your default output and microphone.
 
@@ -167,7 +169,7 @@ Closing the window keeps the mixer running so your audio stays routed. Without a
 sh opendeck/install.sh
 ```
 
-Restart OpenDeck afterwards. The plugin talks to the mixer through its local control socket (see **Ports and files**), which takes JSON lines. The protocol is documented in `ControlServer` in `audio_mixer.py`.
+Restart OpenDeck afterwards. If an older copy of the plugin (installed under a different ID) is there, quit OpenDeck before running the script: it then moves the buttons on your decks to the new plugin, keeps a copy of your profiles in `~/.config/opendeck/profiles.bak-<date>` and removes the older copy. The plugin talks to the mixer through its local control socket (see **Ports and files**), which takes JSON lines. The protocol is documented in `ControlServer` in `audio_mixer.py`.
 
 ## Releases
 

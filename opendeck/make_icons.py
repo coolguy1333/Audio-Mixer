@@ -7,7 +7,7 @@ import sys
 import cairo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PLUGIN_DIR = os.path.join(HERE, "io.github.lawsonf.audiomixer.sdPlugin")
+PLUGIN_DIR = os.path.join(HERE, "io.github.coolguy1333.audiomixer.sdPlugin")
 sys.path.insert(0, PLUGIN_DIR)
 import plugin  # noqa: E402
 
