@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.7.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.6.0...v2.7.0) (2026-12-24)
+
+
+### Features
+
+* hide the mixer's loopbacks from Discord screen share audio ([3c6437c](https://github.com/coolguy1333/Audio-Mixer/commit/3c6437c9a1fccde836be35dcf065acd953d3296c))
+* hide the mixer's loopbacks from Discord screen share audio ([a6c798e](https://github.com/coolguy1333/Audio-Mixer/commit/a6c798e13de4d1029bc193e6e18b97cc2553eb69))
+
 ## [2.6.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.5.0...v2.6.0) (2026-12-24)
 
 
