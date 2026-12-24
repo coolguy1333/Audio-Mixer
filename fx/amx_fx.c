@@ -513,6 +513,135 @@ static void loud_run(inst_t *I, float *const in[2], float *out[2], unsigned n) {
 static const char *const loud_cn[] = {"Enabled", "Target", "Max Cut"};
 static const float loud_cr[][3] = {{0, 1, 0}, {-40, -5, -16}, {0, 40, 24}};
 
+/* ---- voice leveler: every voice in a call at the same loudness (a mix's "Voice leveler")
+ * Discord and most call apps play the whole call as one stream, so this follows whoever is talking:
+ *  - speech: a 10 ms block counts as speech when its 250 Hz - 4 kHz band is over the Threshold and
+ *    VL_SNR dB over the noise floor (the lowest 250 ms of the last 4 s). Only speech blocks are
+ *    measured, so silence, breaths and background noise never move the level.
+ *  - level: the mean K-weighted level (BS.1770, like LUFS) of the speech blocks, in dB, plus
+ *    VL_SPEECH_DB (speech's loudness sits that far over the mean of its blocks' levels). A new turn
+ *    (speech after VL_TURN_MS of quiet, usually someone else) starts a fresh running mean in which the
+ *    last level counts as VL_PRIOR blocks per second of Speed (10 at the default 2 s), so the next
+ *    speaker is matched within about half a second; after that it follows with the Speed time
+ *    constant, twice as fast when it gets louder.
+ *  - gain: target minus that level, within Max Boost / Max Cut, glided over VL_GLIDE_MS. Between
+ *    words the gain is held. After VL_TURN_MS of quiet a boost fades back to 0 dB (VL_REST_MS), so
+ *    silence and background noise are never brought up; the next words bring it back at once.
+ *  - safety: a fast detector (10 ms) on what comes out cuts at once (1 ms) when something jumps more
+ *    than VL_FAST_MARGIN dB over the target (a shout, a mic blown into), holds VL_HOLD_MS and fades
+ *    back over VL_FAST_REL_MS; a soft clip keeps peaks under -1 dBFS. */
+#define VL_SNR 10.f
+#define VL_SPEECH_DB 3.f
+#define VL_TURN_MS 1000.f
+#define VL_PRIOR 5.f
+#define VL_GLIDE_MS 120.f
+#define VL_REST_MS 600.f
+#define VL_FAST_MARGIN 12.f
+#define VL_FAST_FULL 18.f
+#define VL_HOLD_MS 150.f
+#define VL_FAST_REL_MS 300.f
+#define VL_NSEG 16              /* noise floor window: 16 x 250 ms */
+#define VL_SEG 25               /* blocks per 250 ms segment */
+typedef struct {
+    bq_t k1, k2, vh, vl;
+    double acc, vacc, fast;
+    unsigned cnt, blk, turn, quiet, hold;
+    float seg_min, segs[VL_NSEG], nf, est;
+    int si, sn, segcnt, primed;
+    float want, g, gf;
+} vlev_t;
+static void vlev_init(inst_t *I) {
+    vlev_t *S = I->st;
+    bq_set(&S->k1, BQ_HIGHSHELF, I->sr, 1681.97f, 0.7072f, 4.0f);
+    bq_set(&S->k2, BQ_HP, I->sr, 38.135f, 0.5003f, 0);
+    bq_set(&S->vh, BQ_HP, I->sr, 250.f, 0.7071f, 0);
+    bq_set(&S->vl, BQ_LP, I->sr, 4000.f, 0.7071f, 0);
+    S->blk = (unsigned)(I->sr * 0.01f);
+    if (S->blk < 1) S->blk = 1;
+    S->nf = -120.f;
+    S->quiet = 1u << 30;
+}
+static void vlev_run(inst_t *I, float *const in[2], float *out[2], unsigned n) {
+    vlev_t *S = I->st;
+    float tgt = I->c[1], mb = I->c[2], mc = I->c[3], spd = clampf(I->c[4], 0.3f, 10.f), thr = I->c[5];
+    float as = 1.f - expf(-0.01f / spd);
+    float kg = tc(VL_GLIDE_MS, I->sr), kr = tc(VL_REST_MS, I->sr), fat = tc(1.f, I->sr), rt = tc(VL_FAST_REL_MS, I->sr);
+    double fa = 1.0 - tc(10.f, I->sr);
+    unsigned holdn = (unsigned)(VL_HOLD_MS * 0.001f * I->sr), turn_blocks = (unsigned)(VL_TURN_MS / 10.f);
+    float ceil_ = db2lin(-1.f), knee = ceil_ * 0.8f;
+    if (!S->primed) {                       /* start as if the level were on target: no jump at first */
+        S->est = tgt - VL_SPEECH_DB;
+        S->primed = 1;
+    }
+    for (unsigned i = 0; i < n; i++) {
+        double p = 0;
+        for (int c = 0; c < 2; c++) {
+            float k = bq_run(&S->k2, c, bq_run(&S->k1, c, in[c][i]));
+            p += (double)k * k;
+        }
+        float v = bq_run(&S->vl, 0, bq_run(&S->vh, 0, 0.5f * (in[0][i] + in[1][i])));
+        S->acc += p;
+        S->vacc += (double)v * v;
+        if (++S->cnt >= S->blk) {
+            float Lb = -0.691f + 10.f * log10f((float)(S->acc / S->cnt) + 1e-12f);
+            float V = 10.f * log10f((float)(S->vacc / S->cnt) + 1e-12f);
+            S->acc = S->vacc = 0;
+            S->cnt = 0;
+            if (V < S->seg_min) S->seg_min = V;
+            if (++S->segcnt >= VL_SEG) {
+                S->segs[S->si] = S->seg_min;
+                S->si = (S->si + 1) % VL_NSEG;
+                if (S->sn < VL_NSEG) S->sn++;
+                float m = 0.f;
+                for (int k = 0; k < S->sn; k++) m = fminf(m, S->segs[k]);
+                S->nf = m;
+                S->seg_min = 0.f;
+                S->segcnt = 0;
+            }
+            if (V > thr && V > S->nf + VL_SNR) {               /* speech */
+                if (S->quiet >= turn_blocks) S->turn = 0;      /* a new turn: likely someone else */
+                S->quiet = 0;
+                float a = fmaxf(as, 1.f / ((float)S->turn + fmaxf(2.f, VL_PRIOR * spd)));
+                if (Lb > S->est) a = fminf(0.5f, 2.f * a);
+                S->est += (Lb - S->est) * a;
+                if (S->turn < (1u << 30)) S->turn++;
+            } else if (S->quiet < (1u << 30)) {
+                S->quiet++;
+            }
+            S->want = clampf(tgt - (S->est + VL_SPEECH_DB), -mc, mb);
+        }
+        float w = S->want;
+        if (S->quiet >= turn_blocks && w > 0.f) {              /* nobody talking: no boost */
+            S->g = S->g * kr;
+        } else {
+            S->g = w + (S->g - w) * kg;
+        }
+        /* safety cut, from what the gain makes of this sample */
+        S->fast += (p * pow(10.0, S->g / 10.0) - S->fast) * fa;
+        float R = -0.691f + 10.f * log10f((float)S->fast + 1e-12f) - tgt;
+        float wf = 0.f;
+        if (R > VL_FAST_MARGIN)
+            wf = R >= VL_FAST_FULL ? R - VL_FAST_MARGIN * 0.5f
+               : (R - VL_FAST_MARGIN) * (VL_FAST_FULL - VL_FAST_MARGIN * 0.5f) / (VL_FAST_FULL - VL_FAST_MARGIN);
+        if (wf > S->gf) {
+            S->gf = wf + (S->gf - wf) * fat;
+            S->hold = holdn;
+        } else if (S->hold) {
+            S->hold--;
+        } else {
+            S->gf *= rt;
+        }
+        float g = db2lin(S->g - S->gf);
+        for (int c = 0; c < 2; c++) {
+            float y = in[c][i] * g, a = fabsf(y);
+            if (a > knee) y = copysignf(knee + (ceil_ - knee) * tanhf((a - knee) / (ceil_ - knee)), y);
+            out[c][i] = y;
+        }
+    }
+}
+static const char *const vlev_cn[] = {"Enabled", "Target", "Max Boost", "Max Cut", "Speed", "Threshold"};
+static const float vlev_cr[][3] = {{0, 1, 0}, {-36, -10, -20}, {0, 30, 15}, {0, 30, 15}, {0.3f, 10, 2}, {-80, -20, -55}};
+
 /* ================================================================== creative FX */
 
 /* ---- creative EQ: amp-style Gain / Bass / Middle / Treble / Presence / Master */
@@ -1163,6 +1292,7 @@ static const fxdef_t FXS[] = {
     FX("amx_mbgate", "AMX Multiband Gate", mbg, mbg_t, NULL, NULL),
     FX("amx_stereo", "AMX Stereo Tools", stt, stt_t, NULL, NULL),
     FX("amx_crossfeed", "AMX Crossfeed", xf, xf_t, NULL, NULL),
+    FX("amx_vlevel", "AMX Voice Leveler", vlev, vlev_t, vlev_init, NULL),
 };
 #define NFX ((int)(sizeof FXS / sizeof *FXS))
 
