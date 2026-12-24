@@ -36,6 +36,11 @@ def _clear(box):
         box.remove(c)
 
 
+def soundboard_on(cfg):
+    """Settings ▸ Soundboard ▸ Soundboard: off hides the page and its pop-out and plays nothing."""
+    return cfg.get("soundboard_on", True) is not False
+
+
 def file_dialog(parent, title, save=False, multiple=False, done=None, name=None, patterns=None):
     dlg = Gtk.FileDialog(title=title)
     if name:
@@ -1809,8 +1814,20 @@ class SettingsPage(Gtk.Box):
         imp.connect("activated", do_import)
         g.add(imp)
 
+        # ---- recording apps (was the "Recording" list of the old Apps page)
+        g = self.group("Recording apps", "Apps using a microphone. Choose what each one records, e.g. a mix's "
+                                         "virtual microphone. The choice is remembered.")
+        win.rec_box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        g.add(win.rec_box)
+        win.build_recorders()
+
         # ---- soundboard
         g = self.group("Soundboard")
+        sb = Adw.SwitchRow(title="Soundboard",
+                           subtitle="Off: the Soundboard page and its pop-out window are hidden, and no "
+                                    "sounds play (also not from deck keys or the tray).",
+                           active=soundboard_on(cfg))
+        g.add(sb)
         ws = Adw.SwitchRow(title="Online sound search",
                            subtitle="“Find sounds online” on the Soundboard page searches MyInstants, Freesound, "
                                     "Openverse and Wikimedia Commons. Off, the mixer never contacts them.",
@@ -1820,7 +1837,15 @@ class SettingsPage(Gtk.Box):
             cfg["web_sounds"] = r.get_active()
             win.changed()
         ws.connect("notify::active", set_ws)
+        ws.set_sensitive(sb.get_active())
         g.add(ws)
+
+        def set_sb(r, _p):
+            cfg["soundboard_on"] = r.get_active()
+            ws.set_sensitive(r.get_active())
+            win.changed()
+            win.apply_soundboard_on()
+        sb.connect("notify::active", set_sb)
 
         # ---- backups
         g = self.group("Backups")
