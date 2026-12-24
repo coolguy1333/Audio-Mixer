@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.4.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.4...v2.4.0) (2026-12-24)
+
+
+### Features
+
+* list mix microphones in Vesktop's screen share audio picker ([e466ea9](https://github.com/coolguy1333/Audio-Mixer/commit/e466ea9f2bb4a69bd005c852e55363fce86fdcbe))
+* screen share audio with Vesktop: keep its source, list mix mics ([aaee78b](https://github.com/coolguy1333/Audio-Mixer/commit/aaee78b33e6d2f22fe393ff17dfe2bc6706f0126))
+
+
+### Bug Fixes
+
+* leave screen share audio capture on venmic's device ([28a8252](https://github.com/coolguy1333/Audio-Mixer/commit/28a8252f3526745e583845f83bdb52102e00209d))
+
 ## [2.3.4](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.3...v2.3.4) (2026-12-22)
 
 
