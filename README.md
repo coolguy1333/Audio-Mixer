@@ -9,7 +9,7 @@ No special hardware needed.
 - **Apps**: add apps to a channel on the channel's **Apps** tab (remembered). **Settings ▸ Recording apps** chooses the input each recording app uses.
 - **Input devices**: add a microphone or capture device as a channel from **Create channel** on the Mixes page.
 - **Soundboard** can be turned off in **Settings ▸ Soundboard**: the page and its pop-out are hidden and nothing plays.
-- **Screen share audio** (Vesktop, Vencord): the mixer leaves the share's own capture where it is. In Vesktop's screen share audio settings, keep **Microphone Workaround** off: it points your microphone at the share's audio too. A mix with a virtual microphone is listed there as "<mix> (mic)".
+- **Screen share audio** (Vesktop, Vencord): the mixer leaves the share's own capture where it is. In Vesktop's screen share audio settings, keep **Microphone Workaround** off: it points your microphone at the share's audio too. A mix with a virtual microphone is listed there as "<mix> (mic)". The mixer's internal loopbacks are hidden from Vesktop, Vencord and the Discord app, so the picker lists your apps, inputs and mix microphones, not dozens of "loopback-…" entries (this needs `pw-dump` and `pw-cli`, which come with PipeWire).
 - **Virtual Stream Deck**: pages of keys for mute, volume, routing, system stats (CPU/GPU/RAM/network/disk), media control, launching apps, websites and commands. Icons, images and colors are customizable. It can pop out into a resizable, lockable, always-on-top window.
 - **System tray**: closing the window keeps the mixer running in the tray.
 - **OpenDeck plugin** (`opendeck/`): control the mixer from a real Stream Deck through [OpenDeck](https://github.com/nekename/OpenDeck).

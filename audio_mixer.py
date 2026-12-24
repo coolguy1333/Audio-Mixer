@@ -38,6 +38,7 @@ import amx_claude  # noqa: E402
 import amx_effects as fxm  # noqa: E402
 import amx_extras as ext  # noqa: E402
 import amx_games  # noqa: E402
+import amx_hide  # noqa: E402
 import amx_system  # noqa: E402
 import amx_themes  # noqa: E402
 
@@ -543,6 +544,7 @@ class Engine:
         self.fx = fxm.FxHost()
         self.fx_src = {}      # fid -> source name of a running effect chain
         self.games = amx_games.Detector()      # auto-routes games to a channel with auto_games on
+        self.hider = amx_hide.PickerHider()    # keeps the loopbacks out of Discord's screen share audio
 
     def cleanup_stale(self):
         # the json listing has no module ids, so use the short format: "<id>\t<name>\t<args>"
@@ -574,6 +576,12 @@ class Engine:
         self.client_props = ({str(c.get("index")): c.get("properties") or {}
                               for c in pactl("list", "clients", js=True) or []}
                              if need_clients else {})
+        if getattr(self, "hider", None):
+            self.hider.update(amx_hide.stream_nodes(self.inputs, self.link_modules()))
+
+    def link_modules(self):
+        """Module ids of every loopback the mixer has loaded (live, new or being replaced)."""
+        return {mid for mid, *_ in self.links.values()} | set(self.retiring) | set(self.fresh)
 
     @property
     def hw_sinks(self):
@@ -1338,6 +1346,7 @@ class Engine:
             self._unload(mid)
         self.links.clear()
         self.sink_mods.clear()
+        self.hider.stop()
 
 
 # --------------------------------------------------------------------------- config
