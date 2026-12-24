@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.7.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.7.0...v2.7.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* voice leveler tells the voices in a call apart and remembers them ([afff90f](https://github.com/coolguy1333/Audio-Mixer/commit/afff90fea88af540d2820c75ac3d02eec15ad740))
+* voice leveler tells the voices in a call apart and remembers them ([f523be6](https://github.com/coolguy1333/Audio-Mixer/commit/f523be6005af3a1126f71029f3c3693b2882bdee))
+
 ## [2.7.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.6.0...v2.7.0) (2026-12-24)
 
 
