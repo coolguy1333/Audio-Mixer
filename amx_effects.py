@@ -119,24 +119,6 @@ STANDARD = [
 STD = {s["key"]: s for s in STANDARD}
 RACK_AT = [s["key"] for s in STANDARD].index("limiter")
 
-# A mix's Voice leveler (the "level" entry of a mix's effects, not part of its device-output chain):
-# the channels it is set for (a voice chat, e.g. Discord) are leveled on their way into this mix
-# only, each in its own chain. Call apps play the whole call as one stream, so it follows whoever
-# is talking, and it measures and adapts only while someone speaks (see amx_vlevel in fx/amx_fx.c).
-LEVELER = {"key": "level", "title": "Voice leveler", "plugin": "amx_vlevel",
-           "sub": "Every voice in a call at the same loudness: it learns each voice and adjusts while they speak",
-           "params": [
-               P("Target", "Target loudness", -36, -14, -18, "LUFS"),
-               P("Max Boost", "Max boost (quiet voices)", 0, 30, 15, "dB"),
-               P("Max Cut", "Max cut (loud voices)", 0, 30, 15, "dB"),
-               P("Speed", "Reaction time", 0.3, 10, 2, "s", 1),
-               P("Threshold", "Speech threshold", -80, -20, -55, "dB")]}
-# apps (and channel names) that are voice chats: the leveler starts out on their channels
-VOICE_APPS = ("discord", "vesktop", "vencord", "webcord", "legcord", "armcord", "equibop", "dorion",
-              "teamspeak", "ts3client", "mumble", "element", "signal", "zoom", "skype", "teams", "slack",
-              "guilded", "revolt", "jitsi", "telegram")
-VOICE_NAMES = ("chat", "voice", "call", "calls", "comms")
-
 EQ3 = [P("Bass", "Bass", -15, 15, 0, "dB", 1), P("Mid", "Mid", -15, 15, 0, "dB", 1),
        P("Treble", "Treble", -15, 15, 0, "dB", 1)]
 PEQ_TYPES = ["Off", "Bell", "Low shelf", "High shelf", "Low cut", "High cut", "Notch"]
@@ -279,8 +261,6 @@ def params_of(key, rack_type=None):
     """The parameters of a standard effect (by key) or of a Creative Rack unit (by type)."""
     if rack_type is not None:
         return RACK[rack_type]["params"]
-    if key == "level":
-        return LEVELER["params"]
     return EQ3 + [EQ_OUT] if key == "eq" else STD[key]["params"]
 
 
@@ -348,16 +328,7 @@ def fx_of(obj):
                     b[k] = float(DEFAULT_BANDS[i][k])
             b["type"] = int(b["type"])
     if kind_of(obj) == "m":
-        lv = fx.get("level")
-        if not isinstance(lv, dict):
-            lv = fx["level"] = {}
-        lv["on"] = bool(lv.get("on", False))
-        for p in LEVELER["params"]:
-            lv.setdefault(p["port"], p["def"])
-        _clamp_into(lv, LEVELER["params"])
-        if "channels" in lv:            # channel ids only (they end up in node names); see leveler_of
-            ids = lv["channels"] if isinstance(lv["channels"], list) else []
-            lv["channels"] = list(dict.fromkeys(c for c in ids if isinstance(c, str) and _UID_RE.fullmatch(c)))
+        fx.pop("level", None)           # the Voice leveler of 2.6.0-2.7.1, removed again
     if kind_of(obj) != "m":
         rack = fx.get("rack")
         if not isinstance(rack, list):
@@ -447,39 +418,6 @@ def controls(obj):
 def shape(obj):
     """What forces a restart when it changes: the node list (names + plugins)."""
     return tuple((n, l) for n, l, _c in nodes(obj))
-
-
-def voice_channels(channels):
-    """Ids of the channels that look like a voice chat: one of VOICE_APPS is sent there, or the
-    channel is named like one ("Chat", "Voice", ...)."""
-    out = []
-    for ch in channels:
-        apps = " ".join(str(a) for a in ch.get("apps") or []).lower()
-        words = re.findall(r"[a-z0-9]+", str(ch.get("name", "")).lower())
-        if ch.get("system"):
-            continue
-        if any(a in apps for a in VOICE_APPS) or any(w in VOICE_NAMES or w in VOICE_APPS for w in words):
-            out.append(ch["id"])
-    return out
-
-
-def leveler_of(mix, channels):
-    """A mix's Voice leveler settings, with defaults. It starts out on the mix's voice chat channels
-    (see voice_channels); ids of channels that no longer exist are dropped."""
-    lv = fx_of(mix)["level"]
-    if "channels" not in lv:
-        lv["channels"] = voice_channels(channels)
-    have = {c["id"] for c in channels}
-    lv["channels"] = [c for c in lv["channels"] if c in have]
-    return lv
-
-
-def leveler_nodes(lv):
-    """The chain of one leveled channel: [(node, plugin, controls)]."""
-    c = {"Enabled": 1.0}
-    for p in LEVELER["params"]:
-        c[p["port"]] = float(lv.get(p["port"], p["def"]))
-    return [("s_level", LEVELER["plugin"], c)]
 
 
 _UID_RE = re.compile(r"[0-9a-f]{1,16}")
@@ -688,10 +626,8 @@ class FxHost:
         p = self.procs.get(fid)
         return bool(p) and p["proc"].poll() is None
 
-    def sync(self, wanted, sources=None, scope=None):
+    def sync(self, wanted, sources=None):
         """wanted: fid -> {"nodes", "shape", "target", "capture_sink", "desc"}.
-        scope: when given, only the chains whose fid it accepts are started or stopped (the voice
-        levelers are synced after the channel chains whose sources they capture).
         sources: the server's current source names. A chain that is running but whose source is
         missing (e.g. PipeWire restarted under it: the process lives on, disconnected) is restarted.
         Starts / restarts / stops processes. Returns the fids that were (re)started.
@@ -700,8 +636,6 @@ class FxHost:
         started = []
         now = time.time()
         for fid in list(self.procs):
-            if scope is not None and not scope(fid):
-                continue
             p, w = self.procs[fid], wanted.get(fid)
             published = sources is not None and f"amx_fx_{p['tag']}" in sources
             lost = sources is not None and not published and now - p["t"] > 4
@@ -789,21 +723,13 @@ class FxHost:
         return f"amx_fxin_{p['tag']}" if p else None
 
     def reap(self, in_use):
-        """Stop replaced chains whose source no longer feeds anything (in_use: source names).
-        A chain also feeds the chains that capture its source (a voice leveler reads its channel's
-        effects), so the one a kept chain reads is kept too."""
-        in_use = set(in_use) | {p["target"] for p in self.procs.values()}
-        keep, rest, grew = [], list(self.old), True
-        while grew:
-            grew = False
-            for p in list(rest):
-                if f"amx_fx_{p['tag']}" in in_use and p["proc"].poll() is None and not p.get("broken"):
-                    keep.append(p)
-                    rest.remove(p)
-                    in_use.add(p["target"])
-                    grew = True
-        for p in rest:
-            self._kill(p)
+        """Stop replaced chains whose source no longer feeds anything (in_use: source names)."""
+        keep = []
+        for p in self.old:
+            if f"amx_fx_{p['tag']}" in in_use and p["proc"].poll() is None and not p.get("broken"):
+                keep.append(p)
+            else:
+                self._kill(p)
         self.old = keep
 
     @staticmethod
@@ -1132,76 +1058,6 @@ def effects_editor(obj, changed):
     if kind_of(obj) == "m":
         box.append(Gtk.Label(label="These effects apply to this mix's device outputs (not its virtual "
                                    "microphone).", xalign=0, wrap=True, css_classes=["sub"]))
-    return outer
-
-
-def leveler_editor(mix, channels, cell_on, changed, structural):
-    """A mix's Voice leveler: on / off, which channels, and its settings. `changed()` after a
-    setting moved, `structural()` after it was switched or a channel added / removed."""
-    lv = leveler_of(mix, channels)
-    outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    sw = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_end=6)
-    sw.set_child(box)
-    outer.append(sw)
-    top = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
-    box.append(top)
-    on = Adw.SwitchRow(title=LEVELER["title"], subtitle=LEVELER["sub"], active=bool(lv["on"]))
-
-    def set_on(r, _p):
-        if bool(lv["on"]) != r.get_active():
-            lv["on"] = r.get_active()
-            structural()
-    on.connect("notify::active", set_on)
-    top.append(on)
-    box.append(Gtk.Label(
-        label="A call app plays everyone in the call as one stream, so the leveler tells the voices apart "
-              "itself (by how loud they are and how their voice and microphone sound) and remembers up to "
-              "eight. A voice it knows gets its level within a moment of starting to talk; a new one is "
-              "learned within about half a second. It only listens while someone speaks, so silence and "
-              "background noise are never boosted. Your own microphone isn't part of it.",
-        xalign=0, wrap=True, css_classes=["sub"]))
-
-    box.append(Gtk.Label(label="Level these channels in this mix", xalign=0, css_classes=["heading"],
-                         margin_top=4))
-    chans = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
-    box.append(chans)
-    for ch in channels:
-        if ch.get("system"):
-            continue
-        here = cell_on(ch)
-        sub = "" if here else "Not in this mix: turn it on in the mix first"
-        row = Adw.SwitchRow(title=GLib.markup_escape_text(ch["name"]), subtitle=sub,
-                            active=ch["id"] in lv["channels"])
-
-        def set_ch(r, _p, cid=ch["id"]):
-            want = r.get_active()
-            if want == (cid in lv["channels"]):
-                return
-            if want:
-                lv["channels"].append(cid)
-            else:
-                lv["channels"].remove(cid)
-            structural()
-        row.connect("notify::active", set_ch)
-        chans.append(row)
-
-    box.append(Gtk.Label(label="Settings", xalign=0, css_classes=["heading"], margin_top=4))
-    grp = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
-    box.append(grp)
-    for p in LEVELER["params"]:
-        def setp(v, k=p["port"]):
-            lv[k] = v
-            changed()
-        grp.append(param_row(p, float(lv.get(p["port"], p["def"])), setp))
-    box.append(Gtk.Label(
-        label="Target loudness: how loud every voice should be (louder than -14 would distort). Max boost "
-              "and Max cut: how far a quiet voice may be raised and a loud one lowered. Reaction time: how "
-              "quickly it follows one voice getting louder or quieter (switching between people is always "
-              "quick). Speech "
-              "threshold: anything quieter than this is never treated as speech. Shouts are caught at "
-              "once either way. Double-click a value to reset it.",
-        xalign=0, wrap=True, css_classes=["sub"]))
     return outer
 
 

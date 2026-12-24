@@ -47,6 +47,11 @@ class RemovedFeatures(unittest.TestCase):
         once = self.normalize(old_config())
         self.assertEqual(self.normalize(copy.deepcopy(once)), once)
 
+    def test_voice_leveler_settings_are_dropped(self):
+        import amx_effects
+        mix = {"id": "m1", "name": "My Mix", "outputs": [], "fx": {"level": {"on": True, "Target": -18}}}
+        self.assertNotIn("level", amx_effects.fx_of(mix))   # 2.6.0-2.7.1 only: a stale key would break `ctl fx`
+
     def test_profile_without_channels(self):
         cfg = old_config()
         cfg["profiles"] = {"Empty": {"mixes": []}, "Odd": {"channels": "nope"}}
