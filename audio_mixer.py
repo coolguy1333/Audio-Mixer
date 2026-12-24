@@ -846,7 +846,7 @@ class Engine:
                 continue
             out = pactl("load-module", "module-remap-source", f"master={bus}.monitor",
                         f"source_name={name}",
-                        f"source_properties=\"device.description='{desc.replace(chr(39), '').replace(chr(34), '')}'\"")
+                        self._mic_props(desc))
             if out and out.isdigit():
                 self.sink_mods[key] = (int(out), now)
                 mic_made = True
@@ -1163,6 +1163,13 @@ class Engine:
             pactl("set-default-source", prev)
         self._prev_default_src = None
 
+    @staticmethod
+    def _mic_props(desc):
+        """Properties of a mix's virtual microphone. Vesktop and Vencord screen share only list audio
+        sources that have an application.name."""
+        clean = desc.replace("'", "").replace('"', "")
+        return f"source_properties=\"device.description='{clean}' application.name='{clean}'\""
+
     def recorders(self):
         """Apps that are recording audio (microphone users), not our own streams."""
         src_name = {x["index"]: x["name"] for x in self.sources}
@@ -1175,8 +1182,12 @@ class Engine:
             if (name.startswith("amx-") or name in ("pactl", "pavucontrol")
                     or (p.get("node.name") or "").startswith("amx_")):
                 continue
+            source = src_name.get(r.get("source"), "")
+            # venmic's screen share audio (Vesktop, Vencord): the app's own name, but not its microphone
+            if source == "vencord-screen-share":
+                continue
             out.append({"idx": r["index"], "name": name, "media": p.get("media.name") or "",
-                        "source": src_name.get(r.get("source"), "")})
+                        "source": source})
         return sorted(out, key=lambda a: (a["name"].lower(), a["idx"]))
 
     def input_options(self):
@@ -1193,7 +1204,8 @@ class Engine:
         names = {x["name"] for x in self.sources}
         for r in self.recorders():
             tgt = rules.get(r["name"].lower())
-            if tgt and tgt in names and r["source"] != tgt:
+            # an unknown source appeared after the source list was read: decide on the next refresh
+            if tgt and tgt in names and r["source"] and r["source"] != tgt:
                 pactl("move-source-output", r["idx"], tgt)
 
     def system_channel(self):
