@@ -6,7 +6,9 @@ No special hardware needed.
 - **Channels** (rows): virtual channels that apps are routed into (Games, Voice, Music, …), plus hardware inputs such as microphones.
 - **Mixes** (columns): independent buses with their own level for every channel. Each mix can be sent to any number of output devices, and it can also be exposed as a **virtual microphone**, so Discord or OBS can record it.
 - **System channel**: catches every sound that isn't assigned to another channel.
-- **Apps page**: send any playing app to a channel (remembered), and choose the input that each recording app uses.
+- **Apps**: add apps to a channel on the channel's **Apps** tab (remembered). **Settings ▸ Recording apps** chooses the input each recording app uses.
+- **Input devices**: add a microphone or capture device as a channel from **Create channel** on the Mixes page.
+- **Soundboard** can be turned off in **Settings ▸ Soundboard**: the page and its pop-out are hidden and nothing plays.
 - **Screen share audio** (Vesktop, Vencord): the mixer leaves the share's own capture where it is. In Vesktop's screen share audio settings, keep **Microphone Workaround** off: it points your microphone at the share's audio too. A mix with a virtual microphone is listed there as "<mix> (mic)".
 - **Virtual Stream Deck**: pages of keys for mute, volume, routing, system stats (CPU/GPU/RAM/network/disk), media control, launching apps, websites and commands. Icons, images and colors are customizable. It can pop out into a resizable, lockable, always-on-top window.
 - **System tray**: closing the window keeps the mixer running in the tray.
