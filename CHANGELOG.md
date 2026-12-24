@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.7.2](https://github.com/coolguy1333/Audio-Mixer/compare/v2.7.1...v2.7.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* remove the voice leveler again ([87b817b](https://github.com/coolguy1333/Audio-Mixer/commit/87b817b3c669ca2a69483b59f442132744bdce2d))
+* remove the voice leveler again ([fd3b6e1](https://github.com/coolguy1333/Audio-Mixer/commit/fd3b6e1463aa10007a266b2d25e1904707954a6d))
+
 ## [2.7.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.7.0...v2.7.1) (2026-12-24)
 
 
