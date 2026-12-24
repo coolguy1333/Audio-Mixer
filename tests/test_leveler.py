@@ -42,7 +42,7 @@ class Settings(unittest.TestCase):
         lv = self.fxm.leveler_of(cfg["mixes"][0], cfg["channels"])
         self.assertFalse(lv["on"])
         self.assertEqual(lv["channels"], ["aa0002"])
-        self.assertEqual(lv["Target"], -20)
+        self.assertEqual(lv["Target"], -18)
         named = [{"id": "cc0001", "name": "Voice chat", "apps": []}, {"id": "cc0002", "name": "Games", "apps": []}]
         self.assertEqual(self.fxm.voice_channels(named), ["cc0001"])
 
@@ -51,7 +51,7 @@ class Settings(unittest.TestCase):
                "fx": {"level": {"on": 1, "Target": 99, "Max Boost": "x", "channels": ["aa0002", "../x", 5, "aa0002", "gone00"]}}}
         lv = self.fxm.leveler_of(mix, config()["channels"])
         self.assertIs(lv["on"], True)
-        self.assertEqual(lv["Target"], -10)
+        self.assertEqual(lv["Target"], -14)
         self.assertEqual(lv["Max Boost"], 15)
         self.assertEqual(lv["channels"], ["aa0002"])          # bad and missing ids dropped, no repeats
 
@@ -169,16 +169,18 @@ class Desc(ctypes.Structure):
                 ("deactivate", ctypes.c_void_p), ("cleanup", ctypes.CFUNCTYPE(None, ctypes.c_void_p))]
 
 
-def voice(seconds, db, f0=150.0):
-    """A voice-like test sound: a buzz with harmonics, in syllables (4 a second) at about db dBFS RMS."""
+def voice(seconds, db, f0=150.0, bright=False):
+    """A voice-like test sound: a buzz with harmonics, in syllables (4 a second) at about db dBFS RMS.
+    bright: more upper harmonics (another voice / microphone)."""
     n = int(seconds * SR)
     out = array.array("f", bytes(4 * n))
     amp = 10 ** (db / 20) * 1.6
+    h = (1.0, 0.5, 0.3, 0.2) if not bright else (0.4, 0.3, 0.6, 0.9)
     for i in range(n):
         t = i / SR
         env = max(0.0, math.sin(2 * math.pi * 4 * t) + 0.3)
-        out[i] = amp * env * (math.sin(2 * math.pi * f0 * t) + 0.5 * math.sin(4 * math.pi * f0 * t)
-                              + 0.3 * math.sin(6 * math.pi * f0 * t) + 0.2 * math.sin(12 * math.pi * f0 * t))
+        w = 2 * math.pi * f0 * t
+        out[i] = amp * env * (h[0] * math.sin(w) + h[1] * math.sin(2 * w) + h[2] * math.sin(3 * w) + h[3] * math.sin(12 * w))
     return out
 
 
@@ -228,7 +230,7 @@ class Plugin(unittest.TestCase):
         h = D.instantiate(self.d, SR)
         names = [D.PortNames[k].decode() for k in range(D.PortCount)]
         self.assertEqual(names[4:], ["Enabled", "Target", "Max Boost", "Max Cut", "Speed", "Threshold"])
-        vals = {"Enabled": 1.0, "Target": -20.0, "Max Boost": 15.0, "Max Cut": 15.0, "Speed": 2.0, "Threshold": -55.0}
+        vals = {"Enabled": 1.0, "Target": -18.0, "Max Boost": 15.0, "Max Cut": 15.0, "Speed": 2.0, "Threshold": -55.0}
         vals.update(ctl)
         cv = {k: ctypes.c_float(v) for k, v in vals.items()}
         for k, n in enumerate(names[4:], 4):
@@ -270,6 +272,23 @@ class Plugin(unittest.TestCase):
         self.assertLess(rms_db(y, start, len(x)) - rms_db(x, start, len(x)), 1.0)
         y = self.run_plugin(silence(4))                 # only noise: left alone
         self.assertLess(abs(rms_db(y, SR, 4 * SR) - rms_db(silence(4), SR, 4 * SR)), 1.0)
+
+    def test_voices_are_told_apart_and_remembered(self):
+        """Two people handing over with short pauses (no second of quiet): each gets their own gain, and a
+        returning one is right from the start of their turn instead of starting at the other's gain."""
+        gap = silence(0.2)
+        a1, b1, a2, b2 = voice(2.5, -40, 140), voice(2.5, -14, 230, True), voice(1.5, -40, 140), voice(1.5, -14, 230, True)
+        x = a1 + gap + b1 + gap + a2 + gap + b2
+        y = self.run_plugin(x)
+        pos, spans = 0, []
+        for part in (a1, b1, a2, b2):
+            spans.append((pos, pos + len(part)))
+            pos += len(part) + len(gap)
+        gains = [rms_db(y, a + int(0.25 * SR), b) - rms_db(x, a + int(0.25 * SR), b) for a, b in spans]
+        self.assertGreater(gains[2], 10)                 # the quiet one, back again: raised at once
+        self.assertLess(gains[3], -5)                    # the loud one, back again: lowered at once
+        out = [rms_db(y, a + int(0.25 * SR), b) for a, b in spans[2:]]
+        self.assertLess(abs(out[0] - out[1]), 6)         # 26 dB apart before
 
     def test_a_shout_is_cut_at_once(self):
         x = voice(3, -30) + voice(1, -2)
