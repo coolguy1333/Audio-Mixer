@@ -15,6 +15,7 @@ import glob
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import socket
@@ -871,7 +872,7 @@ class Engine:
             for ch in cfg["channels"]:
                 if not self.cell(m, ch)["on"]:
                     continue
-                fsrc = self.fx_src.get(f"c{ch['id']}")
+                fsrc = self.fx_src.get(self.level_fid(m, ch)) or self.fx_src.get(f"c{ch['id']}")
                 if fsrc:
                     src, ok = fsrc, True
                 elif ch["type"] == "virtual":
@@ -940,10 +941,49 @@ class Engine:
                                       "target": f"amx_mix_{m['id']}", "desc": m["name"]}
         return out
 
+    @staticmethod
+    def level_fid(mix, ch):
+        return f"v{mix['id']}_{ch['id']}"
+
+    def level_wanted(self, fx_src):
+        """fid -> chain description for every channel a mix's Voice leveler is on for. Each one
+        captures what the channel puts out (after its own effects: fx_src) and feeds only the link
+        into that mix."""
+        out = {}
+        safe = re.compile(r"[A-Za-z0-9]+")
+        for m in self.cfg["mixes"]:
+            lv = fxm.leveler_of(m, self.cfg["channels"])
+            if not lv["on"] or not safe.fullmatch(str(m["id"])):
+                continue
+            nds = fxm.leveler_nodes(lv)
+            for ch in self.cfg["channels"]:
+                if ch["id"] not in lv["channels"] or not self.cell(m, ch)["on"] or not safe.fullmatch(str(ch["id"])):
+                    continue
+                fsrc = fx_src.get(f"c{ch['id']}")
+                if fsrc:
+                    target, cap, mono = fsrc, False, False
+                elif ch["type"] == "virtual":
+                    target, cap, mono = f"amx_ch_{ch['id']}", True, False
+                else:
+                    target, cap, mono = ch["source"], False, self.aux_mono(ch.get("source"))
+                out[self.level_fid(m, ch)] = {
+                    "nodes": nds, "shape": tuple((n, lb) for n, lb, _c in nds) + ((("mono", "mono"),) if mono else ()),
+                    "mono": mono, "capture_sink": cap, "target": target,
+                    "desc": f"{ch['name']} in {m['name']} (voice leveler)"}
+        return out
+
     def sync_fx(self, sink_names, src_names):
-        wanted = {fid: w for fid, w in self.fx_wanted().items()
+        """Start / stop the effect chains: the channels' and mixes' first, then the voice levelers,
+        which capture what the channel chains put out."""
+        out = self._sync_fx(self.fx_wanted(), sink_names, src_names, lambda f: not f.startswith("v"))
+        have = {s["name"] for s in self.sources}
+        out.update(self._sync_fx(self.level_wanted(out), sink_names, have, lambda f: f.startswith("v")))
+        return out
+
+    def _sync_fx(self, wanted, sink_names, src_names, scope):
+        wanted = {fid: w for fid, w in wanted.items()
                   if w["target"] in (sink_names if w["capture_sink"] else src_names)}
-        started = self.fx.sync(wanted, src_names)
+        started = self.fx.sync(wanted, src_names, scope)
         if started:                      # wait for the new chains' sources before linking them
             names = {self.fx.source(fid) for fid in started}
             deadline = time.time() + 2.5
@@ -1026,9 +1066,10 @@ class Engine:
         """Apply effect edits: live values when the chains keep their shape, else rebuild.
         Returns True when the graph was rebuilt."""
         wanted = self.fx_wanted()
+        wanted.update(self.level_wanted(self.fx_src))
         procs = self.fx.procs
-        if set(wanted) != set(procs) or any(procs[f]["shape"] != w["shape"] or not self.fx.running(f)
-                                            for f, w in wanted.items()):
+        if set(wanted) != set(procs) or any(procs[f]["shape"] != w["shape"] or procs[f]["target"] != w["target"]
+                                            or not self.fx.running(f) for f, w in wanted.items()):
             self.reconcile()
             return True
         ids = self._fx_node_ids()
@@ -1755,7 +1796,9 @@ class ControlServer:
       {"cmd":"output","mix":M,"output":SINK,...}    one output device of a mix: vol / delta / mute
       {"cmd":"fx","target":C|M,"effect":E,["on":...],["param":P,"value":V]}
                                                 E: denoise gate lowcut eq deess comp limiter loud
+                                                (mixes also: level, the Voice leveler)
       {"cmd":"fx","target":C,"rack":TYPE|UID,"on":...}   a Creative Rack unit (first of that type)
+      {"cmd":"fx","target":M,"effect":"level",...}   a mix's Voice leveler (on, or param / value)
       {"cmd":"duck","id":C,"on":...}               channel ducking on / off
       {"cmd":"soundboard","action":"play"|"stop"|"stop_all","id":ID}
       {"cmd":"profile","name":NAME}
@@ -1910,7 +1953,10 @@ class ControlServer:
             fx = fxm.fx_of(o)
             out[o["id"]] = {
                 "active": fxm.active(o),
-                "std": {s["key"]: {"title": s["title"], "on": bool(fx[s["key"]]["on"])} for s in fxm.offered(o)},
+                "std": {s["key"]: {"title": s["title"], "on": bool(fx[s["key"]]["on"])} for s in fxm.offered(o)}
+                | ({"level": {"title": fxm.LEVELER["title"], "on": bool(fx["level"]["on"]),
+                              "channels": list(fxm.leveler_of(o, self.app.eng.cfg["channels"])["channels"])}}
+                   if "outputs" in o else {}),
                 "rack": [{"uid": u["uid"], "type": u["type"], "title": fxm.RACK[u["type"]]["title"],
                           "on": bool(u["on"])} for u in fx.get("rack", [])]}
         return out
@@ -2050,7 +2096,8 @@ class ControlServer:
             else:
                 key = str(msg.get("effect") or "").lower()
                 key = {"noise": "denoise", "rnnoise": "denoise", "compressor": "comp", "deesser": "deess",
-                       "ear": "loud", "lufs": "loud", "lowcut": "lowcut"}.get(key, key)
+                       "ear": "loud", "lufs": "loud", "lowcut": "lowcut", "leveler": "level", "voice": "level",
+                       "normalize": "level", "normalizer": "level"}.get(key, key)
                 if key not in fx or key == "rack":
                     return {"error": f"no effect {key!r} on that {('mix' if 'outputs' in obj else 'channel')}"}
                 if "on" in msg:
@@ -2071,6 +2118,8 @@ class ControlServer:
             d["on"] = new_bool(d.get("on", False), "on")
         elif cmd == "soundboard":
             board, act = self.app.board, msg.get("action", "play")
+            if not ext.soundboard_on(cfg) and act not in ("stop", "stop_all"):
+                return {"error": "the soundboard is off"}
             if act == "stop_all":
                 board.stop_all()
                 return {"ok": True}
@@ -2136,6 +2185,8 @@ DECK_ACTION_IDS = {a for _label, a in DECK_ACTIONS} - {"empty"}
 def fx_choices(obj):
     """(label, value) for every effect a deck key can switch on this channel / mix."""
     out = [(s["title"], s["key"]) for s in fxm.offered(obj)]
+    if "outputs" in obj:
+        out.append((fxm.LEVELER["title"], "level"))
     seen = set()
     for u in (obj.get("fx") or {}).get("rack", []):
         if u["type"] in fxm.RACK and u["type"] not in seen:
@@ -3868,20 +3919,16 @@ class MixerWindow(Adw.ApplicationWindow):
 
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
                        css_classes=["sidebar-pane"], margin_top=8, margin_bottom=8)
-        side.append(Gtk.Label(label="Your devices", xalign=0, css_classes=["side-head"],
-                              margin_start=12))
-        self.dev_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_start=6, margin_end=6)
-        side.append(self.dev_box)
-        side.append(Gtk.Separator(margin_top=8, margin_bottom=8))
-        side.append(Gtk.Label(label="Sound & Mixes", xalign=0, css_classes=["side-head"],
-                              margin_start=12))
+        # input devices are added from "Create channel" on the Mixes page, and apps from a channel's
+        # Apps tab, so the sidebar is just the pages
         self.stack = Gtk.Stack(hexpand=True, vexpand=True,
                                transition_type=Gtk.StackTransitionType.CROSSFADE)
         first = None
+        self.nav_buttons = {}
+        self.rec_box = None            # the "Recording apps" list on the Settings page, while it is built
         navbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, margin_start=6, margin_end=6)
         for key, label, icon in (("mixes", "Mixes", "view-list-symbolic"),
                                  ("deck", "Deck", "view-grid-symbolic"),
-                                 ("apps", "Apps", "applications-multimedia-symbolic"),
                                  ("soundboard", "Soundboard", "media-playlist-shuffle-symbolic"),
                                  ("settings", "Settings", "preferences-system-symbolic")):
             b = Gtk.ToggleButton(css_classes=["navbtn", "flat"])
@@ -3896,6 +3943,7 @@ class MixerWindow(Adw.ApplicationWindow):
                 b.set_group(first)
             b.connect("toggled", lambda btn, k=key: btn.get_active() and
                       self.stack.set_visible_child_name(k))
+            self.nav_buttons[key] = b
             navbox.append(b)
         side.append(navbox)
         side.append(Gtk.Box(vexpand=True))
@@ -3911,7 +3959,6 @@ class MixerWindow(Adw.ApplicationWindow):
 
         self.stack.add_named(self._build_mixes_page(), "mixes")
         self.stack.add_named(self._build_deck_page(), "deck")
-        self.stack.add_named(self._build_apps_page(), "apps")
         self.soundboard_page = ext.SoundboardPage(self, app.board)
         self.soundboards.append(self.soundboard_page)
         ext.stop_all_shortcut(self, app.board, lambda: self.stack.get_visible_child_name() == "soundboard")
@@ -3921,6 +3968,7 @@ class MixerWindow(Adw.ApplicationWindow):
         self.stack.connect("notify::visible-child-name", lambda st, _p: st.get_visible_child_name() == "settings"
                            and self.settings_page.rebuild())
         split.set_content(self.stack)
+        self.apply_soundboard_on()
         self._fx_refreshers = []       # callbacks that redraw open effect editors after a remote change
         self._duck_until = {}
 
@@ -4146,6 +4194,9 @@ class MixerWindow(Adw.ApplicationWindow):
 
     def open_soundboard_window(self):
         """Just the soundboard pads, in a small window like the deck's pop-out."""
+        if not ext.soundboard_on(self.cfg):
+            self.toast("The soundboard is off (Settings ▸ Soundboard)")
+            return
         if self._sb_win is not None:
             self._sb_win.present()
             return
@@ -4172,6 +4223,18 @@ class MixerWindow(Adw.ApplicationWindow):
             self._sb_win.close()
         else:
             self.open_soundboard_window()
+
+    def apply_soundboard_on(self):
+        """Show or hide everything of the soundboard after Settings ▸ Soundboard ▸ Soundboard."""
+        on = ext.soundboard_on(self.cfg)
+        self.nav_buttons["soundboard"].set_visible(on)
+        if on:
+            return
+        self.app.board.stop_all()
+        if self._sb_win is not None:
+            self._sb_win.close()
+        if self.stack.get_visible_child_name() == "soundboard":
+            self.nav_buttons["mixes"].set_active(True)
 
     def rebuild_soundboards(self):
         for p in self.soundboards:
@@ -4355,32 +4418,6 @@ class MixerWindow(Adw.ApplicationWindow):
         for d in shown:
             d.refresh(st)
 
-    def _build_apps_page(self):
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=8,
-                       margin_bottom=16, margin_start=20, margin_end=20)
-        page.append(Gtk.Label(label="Apps", xalign=0, css_classes=["page-title"]))
-        page.append(Gtk.Label(
-            label="Send each playing app to a channel; the app is remembered and moved "
-                  "there every time it plays. You can also edit this from a channel's "
-                  "window (click a channel).",
-            xalign=0, wrap=True, css_classes=["sub"]))
-        sw = Gtk.ScrolledWindow(vexpand=True)
-        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        inner.append(Gtk.Label(label="Playing", xalign=0, css_classes=["heading"]))
-        self.apps_box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE,
-                                    css_classes=["boxed-list"], valign=Gtk.Align.START)
-        inner.append(self.apps_box)
-        inner.append(Gtk.Label(label="Recording", xalign=0, css_classes=["heading"], margin_top=12))
-        inner.append(Gtk.Label(
-            label="Apps using a microphone. Choose what each one records — e.g. a mix's virtual "
-                  "microphone. The choice is remembered.", xalign=0, wrap=True, css_classes=["sub"]))
-        self.rec_box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE,
-                                   css_classes=["boxed-list"], valign=Gtk.Align.START)
-        inner.append(self.rec_box)
-        sw.set_child(inner)
-        page.append(sw)
-        return page
-
     # ---- helpers
     def schedule(self, key, ms, fn):
         if key in self._timers:
@@ -4428,37 +4465,14 @@ class MixerWindow(Adw.ApplicationWindow):
 
     # ---- builders
     def rebuild_all(self):
-        self.build_devices()
         self.build_default()
         self.build_matrix()
-        self.build_apps()
+        self.build_recorders()
 
-    def build_devices(self):
-        clear(self.dev_box)
+    def unused_inputs(self):
+        """Hardware inputs (microphones, capture cards) that no channel uses yet."""
         used = {c.get("source") for c in self.cfg["channels"]}
-        n = 0
-        for s in self.eng.hw_sources:
-            if s["name"] in used:
-                continue
-            b = Gtk.Button(css_classes=["devbtn", "flat"], tooltip_text="Add as a channel")
-            row = Gtk.Box(spacing=12)
-            row.append(Gtk.Image(icon_name="audio-input-microphone-symbolic"))
-            row.append(Gtk.Label(label=s.get("description") or s["name"], xalign=0,
-                                 ellipsize=3, hexpand=True, max_width_chars=22))
-            row.append(Gtk.Image(icon_name="list-add-symbolic", css_classes=["sub"]))
-            b.set_child(row)
-
-            def add(_b, s=s):
-                self.cfg["channels"].append({
-                    "id": short_id(), "type": "hw", "source": s["name"],
-                    "name": s.get("description") or s["name"]})
-                self.structure_changed()
-            b.connect("clicked", add)
-            self.dev_box.append(b)
-            n += 1
-        if not n:
-            self.dev_box.append(Gtk.Label(label="All inputs added", xalign=0, margin_start=10,
-                                          css_classes=["sub"]))
+        return [s for s in self.eng.hw_sources if s["name"] not in used]
 
     def build_default(self):
         clear(self.default_box)
@@ -4504,12 +4518,12 @@ class MixerWindow(Adw.ApplicationWindow):
         bar.append(Gtk.Image(icon_name="dialog-information-symbolic", valign=Gtk.Align.START))
         bar.append(Gtk.Label(
             label="<b>Getting started</b>\n"
-                  "1. Play something, then open <b>Apps</b> and send each app to a channel "
-                  "(Games, Music, …). Anything you don't assign plays through <b>System</b>.\n"
+                  "1. Play something, then click a channel (Games, Music, …) and add the app "
+                  "on its <b>Apps</b> tab. Anything you don't assign plays through <b>System</b>.\n"
                   "2. Click a mix's name to choose where it plays: headphones, speakers, or a "
                   "virtual microphone for Discord / OBS.\n"
                   "3. Each row's slider is that channel's level in that mix. Click a channel for "
-                  "effects, panning and ducking. Add a microphone from <b>Your devices</b>.",
+                  "effects, panning and ducking. Add a microphone with <b>Create channel</b>.",
             use_markup=True, wrap=True, xalign=0, hexpand=True))
         close = Gtk.Button(icon_name="window-close-symbolic", css_classes=["flat"],
                            valign=Gtk.Align.START, tooltip_text="Hide this")
@@ -4581,12 +4595,20 @@ class MixerWindow(Adw.ApplicationWindow):
         mb.set_child(pill_button("list-add-symbolic", "Create channel"))
         mb.set_size_request(400, 48)
         pop = Gtk.Popover()
-        box = Gtk.Box(spacing=6, margin_top=10, margin_bottom=10, margin_start=10, margin_end=10)
-        entry = Gtk.Entry(placeholder_text="Channel name, e.g. Podcast", width_chars=24)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=10, margin_bottom=10,
+                        margin_start=10, margin_end=10)
+        outer.append(Gtk.Label(label="New channel for apps", xalign=0, css_classes=["heading"]))
+        box = Gtk.Box(spacing=6)
+        entry = Gtk.Entry(placeholder_text="Channel name, e.g. Podcast", width_chars=24, hexpand=True)
         go = Gtk.Button(label="Add", css_classes=["suggested-action"])
         box.append(entry)
         box.append(go)
-        pop.set_child(box)
+        outer.append(box)
+        outer.append(Gtk.Label(label="Or add an input device", xalign=0, css_classes=["heading"],
+                               margin_top=6))
+        devs = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        outer.append(devs)
+        pop.set_child(outer)
         mb.set_popover(pop)
 
         def add(*_):
@@ -4600,6 +4622,28 @@ class MixerWindow(Adw.ApplicationWindow):
                 self.open_dialog("chan", ch)
         go.connect("clicked", add)
         entry.connect("activate", add)
+
+        def add_device(s):
+            name = s.get("description") or s["name"]
+            self.cfg["channels"].append({"id": short_id(), "type": "hw", "source": s["name"], "name": name})
+            pop.popdown()
+            self.structure_changed()
+            self.toast(f"Added {name}")
+
+        def fill(*_):            # the devices plugged in right now, each one only once
+            clear(devs)
+            unused = self.unused_inputs()
+            if not unused:
+                devs.append(Adw.ActionRow(title="All inputs added",
+                                          subtitle="Plug in a microphone or capture device to add it here"))
+            for s in unused:
+                row = Adw.ActionRow(title=GLib.markup_escape_text(s.get("description") or s["name"]),
+                                    activatable=True, title_lines=1, tooltip_text="Add as a channel")
+                row.add_prefix(Gtk.Image(icon_name="audio-input-microphone-symbolic"))
+                row.add_suffix(Gtk.Image(icon_name="list-add-symbolic", css_classes=["sub"]))
+                row.connect("activated", lambda _r, s=s: add_device(s))
+                devs.append(row)
+        pop.connect("show", fill)
         return mb
 
     def channel_card(self, ch):
@@ -4947,6 +4991,7 @@ class MixerWindow(Adw.ApplicationWindow):
             fill_outputs()
             add_tab("outputs", "Audio outputs", page, group)
             add_tab("effects", "Effects", self._fx_tab(obj, "effects", fx_builds), group)
+            add_tab("leveler", "Voice leveler", self._fx_tab(obj, "leveler", fx_builds), group)
 
             sp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
 
@@ -5273,6 +5318,9 @@ class MixerWindow(Adw.ApplicationWindow):
             clear(holder)
             if which == "effects":
                 ed = fxm.effects_editor(obj, self.fx_edit)
+            elif which == "leveler":
+                ed = fxm.leveler_editor(obj, self.cfg["channels"], lambda ch: self.eng.cell(obj, ch)["on"],
+                                        self.fx_edit, self.fx_edit)
             else:
                 ed = fxm.rack_editor(obj, self.fx_edit, self.fx_edit, self.toast, holder)
                 pop = Gtk.Button(css_classes=["flat"], tooltip_text="Open the rack in its own window")
@@ -5362,39 +5410,17 @@ class MixerWindow(Adw.ApplicationWindow):
         grp.append(exp)
         return grp
 
-    def build_apps(self):
+    def build_recorders(self):
+        """The "Recording apps" list in Settings: which input each recording app uses."""
         eng = self.eng
-        clear(self.apps_box)
-        opts = self.route_options()
-        apps = eng.apps()
-        if not apps:
-            self.apps_box.append(Adw.ActionRow(
-                title="Nothing playing", subtitle="Apps show up here while they make sound"))
-        def what(name, media):       # the stream's own title, unless it says nothing ("playback stream")
+        if self.rec_box is None:
+            return
+
+        def what(name, media):       # the stream's own title, unless it says nothing ("record stream")
             m = (media or "").strip()
             dull = m.lower() in ("", name.lower(), "playback", "playback stream", "audio stream", "record",
                                  "record stream", "capture stream", "audio", "stream") or m.startswith("/dev/")
             return "" if dull else GLib.markup_escape_text(m)
-        for a in apps:
-            row = Adw.ActionRow(title=GLib.markup_escape_text(a["name"]), subtitle=what(a["name"], a["media"]),
-                                title_lines=1, subtitle_lines=1)
-            row.add_prefix(Gtk.Image(icon_name="audio-volume-high-symbolic"))
-
-            def route(v, a=a):
-                ch = next((c for c in self.cfg["channels"]
-                           if f"amx_ch_{c['id']}" == v), None)
-                bypass = self.cfg.setdefault("bypass", [])
-                bypass[:] = [b for b in bypass if b.lower() != a["name"].lower()]
-                if ch is None:           # a physical device: skip the System catch-all
-                    bypass.append(a["name"])
-                # the System channel is the catch-all, so it never holds a manual assignment
-                self.assign_app(a["name"], None if (ch is None or ch.get("system")) else ch)
-                eng.move_app(a["idx"], v)
-            dd = dropdown(opts, a["sink"], route)
-            dd.set_valign(Gtk.Align.CENTER)
-            row.add_suffix(dd)
-            self.apps_box.append(row)
-
         clear(self.rec_box)
         recs = eng.recorders()
         if not recs:
@@ -5419,22 +5445,18 @@ class MixerWindow(Adw.ApplicationWindow):
     def signature(self):
         e = self.eng
         return {
-            "apps": (tuple((a["idx"], a["name"], a["media"], a["sink"]) for a in e.apps()),
-                     tuple((r["idx"], r["name"], r["source"]) for r in e.recorders()),
-                     tuple(o[1] for o in e.input_options())),
+            "rec": (tuple((r["idx"], r["name"], r["source"], r["media"]) for r in e.recorders()),
+                    tuple(o[1] for o in e.input_options())),
             "default": (e.default_sink, tuple(s["name"] for s in e.hw_sinks)),
-            "src": tuple(s["name"] for s in e.hw_sources),
         }
 
     def refresh_dynamic(self):
         sig = self.signature()
         old, self._sigs = self._sigs, sig
-        if old.get("src") != sig["src"]:
-            self.build_devices()
         if old.get("default") != sig["default"]:
             self.build_default()
-        if old.get("apps") != sig["apps"]:
-            self.build_apps()
+        if old.get("rec") != sig["rec"]:
+            self.build_recorders()
         self.sync_meters()
 
     def _on_pa_event(self):
@@ -5827,8 +5849,10 @@ CTL_HELP = """usage: {ctl} <command> [args]   (talks to the running mixer)
   play <sound>  |  stop <sound>  |  stop-all          soundboard (sound = 4-digit id or name)
   toggle <sound>                     play, or stop if it is playing
   fx <channel|mix> <effect> [on|off|toggle]           effect: denoise gate lowcut eq deess comp
-                                                      limiter loud, or a rack unit (reverb, delay, ...)
-  fx-set <channel|mix> <effect> <param> <value>       e.g. fx-set Mic gate Threshold -50
+                                                      limiter loud, or a rack unit (reverb, delay, ...);
+                                                      a mix's Voice leveler: fx Headphones level on
+  fx-set <channel|mix> <effect> <param> <value>       e.g. fx-set Mic gate Threshold -50,
+                                                      fx-set Headphones level Target -18
   mute <channel> [mix] [on|off|toggle]
   vol <channel> <0-100|+N|-N> [mix]
   pan <channel> <L N|R N|C|-100..100>                e.g. pan Music L30, pan Mic C

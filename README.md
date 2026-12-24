@@ -6,7 +6,9 @@ No special hardware needed.
 - **Channels** (rows): virtual channels that apps are routed into (Games, Voice, Music, …), plus hardware inputs such as microphones.
 - **Mixes** (columns): independent buses with their own level for every channel. Each mix can be sent to any number of output devices, and it can also be exposed as a **virtual microphone**, so Discord or OBS can record it.
 - **System channel**: catches every sound that isn't assigned to another channel.
-- **Apps page**: send any playing app to a channel (remembered), and choose the input that each recording app uses.
+- **Apps**: add apps to a channel on the channel's **Apps** tab (remembered). **Settings ▸ Recording apps** chooses the input each recording app uses.
+- **Input devices**: add a microphone or capture device as a channel from **Create channel** on the Mixes page.
+- **Soundboard** can be turned off in **Settings ▸ Soundboard**: the page and its pop-out are hidden and nothing plays.
 - **Screen share audio** (Vesktop, Vencord): the mixer leaves the share's own capture where it is. In Vesktop's screen share audio settings, keep **Microphone Workaround** off: it points your microphone at the share's audio too. A mix with a virtual microphone is listed there as "<mix> (mic)". The mixer's internal loopbacks are hidden from Vesktop, Vencord and the Discord app, so the picker lists your apps, inputs and mix microphones, not dozens of "loopback-…" entries (this needs `pw-dump` and `pw-cli`, which come with PipeWire).
 - **Virtual Stream Deck**: pages of keys for mute, volume, routing, system stats (CPU/GPU/RAM/network/disk), media control, launching apps, websites and commands. Icons, images and colors are customizable. It can pop out into a resizable, lockable, always-on-top window.
 - **System tray**: closing the window keeps the mixer running in the tray.
@@ -38,6 +40,22 @@ How it works: the effects are a small C plugin (`fx/amx_fx.c`, built automatical
 ### Ducking
 
 In a channel's **Channel settings**, turn on Ducking and choose which channels trigger it (e.g. duck *Music* while *Mic* or *Chat* is active). You can set how far it turns down, the trigger level and the hold time.
+
+### Voice leveler
+
+Every mix has a **Voice leveler** tab: it brings everyone in a call to the same loudness in that mix, so a quiet friend is easy to hear and a loud one isn't too loud. Discord, Vesktop and other call apps play the whole call as one stream, so the leveler follows whoever is talking. It matches a new speaker within about half a second, and a shout is turned down at once. It only measures while someone is speaking, so silence, breathing and background noise are never boosted. When nobody is talking, a boost goes back to normal.
+
+Turn it on for a mix, then choose the channels it levels in that mix. It starts with your voice chat channel (the one Discord or Vesktop plays into, or a channel named Chat or Voice). Each mix has its own settings, so you can level the call in your headphones but leave a recording mix untouched. Your own microphone isn't part of it.
+
+| Setting | Default | |
+|---|---|---|
+| Target loudness | -20 LUFS | how loud every voice should be |
+| Max boost | 15 dB | how far a quiet voice may be raised |
+| Max cut | 15 dB | how far a loud voice may be lowered |
+| Reaction time | 2 s | how quickly it follows one voice getting louder or quieter |
+| Speech threshold | -55 dB | anything quieter is never treated as speech |
+
+It works after the channel's own effects and before the mix's fader. A deck key (**Audio · Effect on / off**, choose the mix and **Voice leveler**) or `ctl fx Headphones level toggle` switches it on and off, and `ctl fx-set Headphones level Target -18` changes a setting.
 
 ### Soundboard
 
