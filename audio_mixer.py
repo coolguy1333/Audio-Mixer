@@ -1175,8 +1175,12 @@ class Engine:
             if (name.startswith("amx-") or name in ("pactl", "pavucontrol")
                     or (p.get("node.name") or "").startswith("amx_")):
                 continue
+            source = src_name.get(r.get("source"), "")
+            # venmic's screen share audio (Vesktop, Vencord): the app's own name, but not its microphone
+            if source == "vencord-screen-share":
+                continue
             out.append({"idx": r["index"], "name": name, "media": p.get("media.name") or "",
-                        "source": src_name.get(r.get("source"), "")})
+                        "source": source})
         return sorted(out, key=lambda a: (a["name"].lower(), a["idx"]))
 
     def input_options(self):
@@ -1193,7 +1197,8 @@ class Engine:
         names = {x["name"] for x in self.sources}
         for r in self.recorders():
             tgt = rules.get(r["name"].lower())
-            if tgt and tgt in names and r["source"] != tgt:
+            # an unknown source appeared after the source list was read: decide on the next refresh
+            if tgt and tgt in names and r["source"] and r["source"] != tgt:
                 pactl("move-source-output", r["idx"], tgt)
 
     def system_channel(self):
