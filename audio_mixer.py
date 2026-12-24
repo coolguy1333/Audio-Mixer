@@ -15,6 +15,7 @@ import glob
 import json
 import math
 import os
+import re
 import shutil
 import signal
 import socket
@@ -863,7 +864,7 @@ class Engine:
             for ch in cfg["channels"]:
                 if not self.cell(m, ch)["on"]:
                     continue
-                fsrc = self.fx_src.get(f"c{ch['id']}")
+                fsrc = self.fx_src.get(self.level_fid(m, ch)) or self.fx_src.get(f"c{ch['id']}")
                 if fsrc:
                     src, ok = fsrc, True
                 elif ch["type"] == "virtual":
@@ -932,10 +933,49 @@ class Engine:
                                       "target": f"amx_mix_{m['id']}", "desc": m["name"]}
         return out
 
+    @staticmethod
+    def level_fid(mix, ch):
+        return f"v{mix['id']}_{ch['id']}"
+
+    def level_wanted(self, fx_src):
+        """fid -> chain description for every channel a mix's Voice leveler is on for. Each one
+        captures what the channel puts out (after its own effects: fx_src) and feeds only the link
+        into that mix."""
+        out = {}
+        safe = re.compile(r"[A-Za-z0-9]+")
+        for m in self.cfg["mixes"]:
+            lv = fxm.leveler_of(m, self.cfg["channels"])
+            if not lv["on"] or not safe.fullmatch(str(m["id"])):
+                continue
+            nds = fxm.leveler_nodes(lv)
+            for ch in self.cfg["channels"]:
+                if ch["id"] not in lv["channels"] or not self.cell(m, ch)["on"] or not safe.fullmatch(str(ch["id"])):
+                    continue
+                fsrc = fx_src.get(f"c{ch['id']}")
+                if fsrc:
+                    target, cap, mono = fsrc, False, False
+                elif ch["type"] == "virtual":
+                    target, cap, mono = f"amx_ch_{ch['id']}", True, False
+                else:
+                    target, cap, mono = ch["source"], False, self.aux_mono(ch.get("source"))
+                out[self.level_fid(m, ch)] = {
+                    "nodes": nds, "shape": tuple((n, lb) for n, lb, _c in nds) + ((("mono", "mono"),) if mono else ()),
+                    "mono": mono, "capture_sink": cap, "target": target,
+                    "desc": f"{ch['name']} in {m['name']} (voice leveler)"}
+        return out
+
     def sync_fx(self, sink_names, src_names):
-        wanted = {fid: w for fid, w in self.fx_wanted().items()
+        """Start / stop the effect chains: the channels' and mixes' first, then the voice levelers,
+        which capture what the channel chains put out."""
+        out = self._sync_fx(self.fx_wanted(), sink_names, src_names, lambda f: not f.startswith("v"))
+        have = {s["name"] for s in self.sources}
+        out.update(self._sync_fx(self.level_wanted(out), sink_names, have, lambda f: f.startswith("v")))
+        return out
+
+    def _sync_fx(self, wanted, sink_names, src_names, scope):
+        wanted = {fid: w for fid, w in wanted.items()
                   if w["target"] in (sink_names if w["capture_sink"] else src_names)}
-        started = self.fx.sync(wanted, src_names)
+        started = self.fx.sync(wanted, src_names, scope)
         if started:                      # wait for the new chains' sources before linking them
             names = {self.fx.source(fid) for fid in started}
             deadline = time.time() + 2.5
@@ -1018,9 +1058,10 @@ class Engine:
         """Apply effect edits: live values when the chains keep their shape, else rebuild.
         Returns True when the graph was rebuilt."""
         wanted = self.fx_wanted()
+        wanted.update(self.level_wanted(self.fx_src))
         procs = self.fx.procs
-        if set(wanted) != set(procs) or any(procs[f]["shape"] != w["shape"] or not self.fx.running(f)
-                                            for f, w in wanted.items()):
+        if set(wanted) != set(procs) or any(procs[f]["shape"] != w["shape"] or procs[f]["target"] != w["target"]
+                                            or not self.fx.running(f) for f, w in wanted.items()):
             self.reconcile()
             return True
         ids = self._fx_node_ids()
@@ -1746,7 +1787,9 @@ class ControlServer:
       {"cmd":"output","mix":M,"output":SINK,...}    one output device of a mix: vol / delta / mute
       {"cmd":"fx","target":C|M,"effect":E,["on":...],["param":P,"value":V]}
                                                 E: denoise gate lowcut eq deess comp limiter loud
+                                                (mixes also: level, the Voice leveler)
       {"cmd":"fx","target":C,"rack":TYPE|UID,"on":...}   a Creative Rack unit (first of that type)
+      {"cmd":"fx","target":M,"effect":"level",...}   a mix's Voice leveler (on, or param / value)
       {"cmd":"duck","id":C,"on":...}               channel ducking on / off
       {"cmd":"soundboard","action":"play"|"stop"|"stop_all","id":ID}
       {"cmd":"profile","name":NAME}
@@ -1901,7 +1944,10 @@ class ControlServer:
             fx = fxm.fx_of(o)
             out[o["id"]] = {
                 "active": fxm.active(o),
-                "std": {s["key"]: {"title": s["title"], "on": bool(fx[s["key"]]["on"])} for s in fxm.offered(o)},
+                "std": {s["key"]: {"title": s["title"], "on": bool(fx[s["key"]]["on"])} for s in fxm.offered(o)}
+                | ({"level": {"title": fxm.LEVELER["title"], "on": bool(fx["level"]["on"]),
+                              "channels": list(fxm.leveler_of(o, self.app.eng.cfg["channels"])["channels"])}}
+                   if "outputs" in o else {}),
                 "rack": [{"uid": u["uid"], "type": u["type"], "title": fxm.RACK[u["type"]]["title"],
                           "on": bool(u["on"])} for u in fx.get("rack", [])]}
         return out
@@ -2041,7 +2087,8 @@ class ControlServer:
             else:
                 key = str(msg.get("effect") or "").lower()
                 key = {"noise": "denoise", "rnnoise": "denoise", "compressor": "comp", "deesser": "deess",
-                       "ear": "loud", "lufs": "loud", "lowcut": "lowcut"}.get(key, key)
+                       "ear": "loud", "lufs": "loud", "lowcut": "lowcut", "leveler": "level", "voice": "level",
+                       "normalize": "level", "normalizer": "level"}.get(key, key)
                 if key not in fx or key == "rack":
                     return {"error": f"no effect {key!r} on that {('mix' if 'outputs' in obj else 'channel')}"}
                 if "on" in msg:
@@ -2129,6 +2176,8 @@ DECK_ACTION_IDS = {a for _label, a in DECK_ACTIONS} - {"empty"}
 def fx_choices(obj):
     """(label, value) for every effect a deck key can switch on this channel / mix."""
     out = [(s["title"], s["key"]) for s in fxm.offered(obj)]
+    if "outputs" in obj:
+        out.append((fxm.LEVELER["title"], "level"))
     seen = set()
     for u in (obj.get("fx") or {}).get("rack", []):
         if u["type"] in fxm.RACK and u["type"] not in seen:
@@ -4933,6 +4982,7 @@ class MixerWindow(Adw.ApplicationWindow):
             fill_outputs()
             add_tab("outputs", "Audio outputs", page, group)
             add_tab("effects", "Effects", self._fx_tab(obj, "effects", fx_builds), group)
+            add_tab("leveler", "Voice leveler", self._fx_tab(obj, "leveler", fx_builds), group)
 
             sp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
 
@@ -5259,6 +5309,9 @@ class MixerWindow(Adw.ApplicationWindow):
             clear(holder)
             if which == "effects":
                 ed = fxm.effects_editor(obj, self.fx_edit)
+            elif which == "leveler":
+                ed = fxm.leveler_editor(obj, self.cfg["channels"], lambda ch: self.eng.cell(obj, ch)["on"],
+                                        self.fx_edit, self.fx_edit)
             else:
                 ed = fxm.rack_editor(obj, self.fx_edit, self.fx_edit, self.toast, holder)
                 pop = Gtk.Button(css_classes=["flat"], tooltip_text="Open the rack in its own window")
@@ -5787,8 +5840,10 @@ CTL_HELP = """usage: {ctl} <command> [args]   (talks to the running mixer)
   play <sound>  |  stop <sound>  |  stop-all          soundboard (sound = 4-digit id or name)
   toggle <sound>                     play, or stop if it is playing
   fx <channel|mix> <effect> [on|off|toggle]           effect: denoise gate lowcut eq deess comp
-                                                      limiter loud, or a rack unit (reverb, delay, ...)
-  fx-set <channel|mix> <effect> <param> <value>       e.g. fx-set Mic gate Threshold -50
+                                                      limiter loud, or a rack unit (reverb, delay, ...);
+                                                      a mix's Voice leveler: fx Headphones level on
+  fx-set <channel|mix> <effect> <param> <value>       e.g. fx-set Mic gate Threshold -50,
+                                                      fx-set Headphones level Target -18
   mute <channel> [mix] [on|off|toggle]
   vol <channel> <0-100|+N|-N> [mix]
   pan <channel> <L N|R N|C|-100..100>                e.g. pan Music L30, pan Mic C
