@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.5.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.4.0...v2.5.0) (2026-12-24)
+
+
+### Features
+
+* simpler sidebar, add input devices from Create channel, soundboard switch ([bc329ba](https://github.com/coolguy1333/Audio-Mixer/commit/bc329ba75a0ddee502ab8f1e3682c277ffc16167))
+* simpler sidebar, add input devices from Create channel, soundboard switch ([342a439](https://github.com/coolguy1333/Audio-Mixer/commit/342a439c6b4f87f0e7f2b8d89e25ce754a758e5f))
+
 ## [2.4.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.3.4...v2.4.0) (2026-12-24)
 
 
