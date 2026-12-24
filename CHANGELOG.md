@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.5.0...v2.6.0) (2026-12-24)
+
+
+### Features
+
+* per-mix voice leveler: every voice in a call at the same loudness ([2fda2b3](https://github.com/coolguy1333/Audio-Mixer/commit/2fda2b37002dabb79504bfb2d89d9442a114519a))
+* per-mix voice leveler: every voice in a call at the same loudness ([2dfe3aa](https://github.com/coolguy1333/Audio-Mixer/commit/2dfe3aa5d079d51fc7c500ec92b9d0c1c583766a))
+
 ## [2.5.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.4.0...v2.5.0) (2026-12-24)
 
 
