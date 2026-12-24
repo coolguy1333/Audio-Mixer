@@ -124,9 +124,9 @@ RACK_AT = [s["key"] for s in STANDARD].index("limiter")
 # only, each in its own chain. Call apps play the whole call as one stream, so it follows whoever
 # is talking, and it measures and adapts only while someone speaks (see amx_vlevel in fx/amx_fx.c).
 LEVELER = {"key": "level", "title": "Voice leveler", "plugin": "amx_vlevel",
-           "sub": "Every voice in a call at the same loudness, adjusted only while someone speaks",
+           "sub": "Every voice in a call at the same loudness: it learns each voice and adjusts while they speak",
            "params": [
-               P("Target", "Target loudness", -36, -10, -20, "LUFS"),
+               P("Target", "Target loudness", -36, -14, -18, "LUFS"),
                P("Max Boost", "Max boost (quiet voices)", 0, 30, 15, "dB"),
                P("Max Cut", "Max cut (loud voices)", 0, 30, 15, "dB"),
                P("Speed", "Reaction time", 0.3, 10, 2, "s", 1),
@@ -1155,9 +1155,10 @@ def leveler_editor(mix, channels, cell_on, changed, structural):
     on.connect("notify::active", set_on)
     top.append(on)
     box.append(Gtk.Label(
-        label="A call app plays everyone in the call as one stream, so the leveler follows whoever is "
-              "talking: a quiet person is brought up and a loud one turned down, within about half a "
-              "second of them starting to speak. It only listens while someone speaks, so silence and "
+        label="A call app plays everyone in the call as one stream, so the leveler tells the voices apart "
+              "itself (by how loud they are and how their voice and microphone sound) and remembers up to "
+              "eight. A voice it knows gets its level within a moment of starting to talk; a new one is "
+              "learned within about half a second. It only listens while someone speaks, so silence and "
               "background noise are never boosted. Your own microphone isn't part of it.",
         xalign=0, wrap=True, css_classes=["sub"]))
 
@@ -1194,9 +1195,10 @@ def leveler_editor(mix, channels, cell_on, changed, structural):
             changed()
         grp.append(param_row(p, float(lv.get(p["port"], p["def"])), setp))
     box.append(Gtk.Label(
-        label="Target loudness: how loud every voice should be. Max boost and Max cut: how far a quiet "
-              "voice may be raised and a loud one lowered. Reaction time: how quickly it follows a "
-              "voice that gets louder or quieter (it always matches a new speaker quickly). Speech "
+        label="Target loudness: how loud every voice should be (louder than -14 would distort). Max boost "
+              "and Max cut: how far a quiet voice may be raised and a loud one lowered. Reaction time: how "
+              "quickly it follows one voice getting louder or quieter (switching between people is always "
+              "quick). Speech "
               "threshold: anything quieter than this is never treated as speech. Shouts are caught at "
               "once either way. Double-click a value to reset it.",
         xalign=0, wrap=True, css_classes=["sub"]))
