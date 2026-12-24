@@ -38,5 +38,14 @@ class RecordingRules(unittest.TestCase):
         self.assertEqual(self.moves(99), [])
 
 
+@unittest.skipUnless(GTK, "needs PyGObject with GTK 4")
+class VirtualMicProperties(unittest.TestCase):
+    def test_mix_mic_has_an_application_name_for_screen_share_pickers(self):
+        import audio_mixer
+        self.assertEqual(audio_mixer.Engine._mic_props("Bob's \"live\" (mic)"),
+                         "source_properties=\"device.description='Bobs live (mic)' "
+                         "application.name='Bobs live (mic)'\"")
+
+
 if __name__ == "__main__":
     unittest.main()

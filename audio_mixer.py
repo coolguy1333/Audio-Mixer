@@ -846,7 +846,7 @@ class Engine:
                 continue
             out = pactl("load-module", "module-remap-source", f"master={bus}.monitor",
                         f"source_name={name}",
-                        f"source_properties=\"device.description='{desc.replace(chr(39), '').replace(chr(34), '')}'\"")
+                        self._mic_props(desc))
             if out and out.isdigit():
                 self.sink_mods[key] = (int(out), now)
                 mic_made = True
@@ -1162,6 +1162,13 @@ class Engine:
         if prev and any(x["name"] == prev for x in self.sources):
             pactl("set-default-source", prev)
         self._prev_default_src = None
+
+    @staticmethod
+    def _mic_props(desc):
+        """Properties of a mix's virtual microphone. Vesktop and Vencord screen share only list audio
+        sources that have an application.name."""
+        clean = desc.replace("'", "").replace('"', "")
+        return f"source_properties=\"device.description='{clean}' application.name='{clean}'\""
 
     def recorders(self):
         """Apps that are recording audio (microphone users), not our own streams."""
