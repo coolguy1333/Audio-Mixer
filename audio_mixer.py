@@ -2126,6 +2126,7 @@ STAT_COLOR = {"cpu": (0.21, 0.68, 0.96), "cpu_temp": (1.0, 0.6, 0.25), "ram": (0
               "gpu": (0.45, 0.85, 0.35), "gpu_temp": (1.0, 0.6, 0.25), "vram": (0.45, 0.85, 0.35),
               "net_down": (0.3, 0.85, 0.85), "net_up": (0.95, 0.75, 0.3), "disk": (0.8, 0.8, 0.8),
               "clock": (0.9, 0.9, 0.9), "claude": (0.85, 0.47, 0.34)}
+CLOCK_FORMATS = [("24-hour (18:05)", "24"), ("12-hour (6:05 PM)", "12")]
 MEDIA_MODES = [("Play / pause", "playpause"), ("Next track", "next"), ("Previous track", "previous"),
                ("Stop", "stop")]
 PAGE_MODES = [("Next page", "next"), ("Previous page", "prev"), ("Go to page…", "goto")]
@@ -2329,7 +2330,6 @@ class SysStats:
             v["disk"] = (f"{pct:.0f}%", f"{free / 1024 ** 3:.0f} GB free", pct / 100, pct)
         except OSError:
             pass
-        v["clock"] = (time.strftime("%H:%M"), time.strftime("%a %d %b"), None, None)
         for k, (val, sub, frac, num) in v.items():
             self.vals[k] = {"value": val, "sub": sub, "frac": frac}
             if num is not None:
@@ -2562,6 +2562,9 @@ def _deck_view(key, st, deck):
                 "vol": None, "muted": False, "on": on, "waves": 3 if on else 0}
     if act == "stat":
         s = key.get("stat") or "cpu"
+        if s == "clock":                      # each clock key has its own format
+            return {"kind": "stat", "stat": s, "lines": [""], "value": amx_system.clock_text(key.get("clock")),
+                    "sub": time.strftime("%a %d %b"), "frac": None, "hist": ()}
         val = deck.win.stats.vals.get(s) or {"value": "…", "sub": "", "frac": None}
         return {"kind": "stat", "stat": s, "lines": [STAT_LABEL.get(s, s.upper())],
                 "value": val["value"], "sub": val["sub"], "frac": val["frac"],
@@ -3617,7 +3620,10 @@ class DeckView(Gtk.Box):
                 row("Key press", dropdown([("Show / hide", "toggle"), ("Show", "show"), ("Hide", "hide")],
                                           k.get("mode") or "toggle", lambda v: update(mode=v)))
             if act == "stat":
-                row("Show", dropdown(STATS, k.get("stat") or "cpu", lambda v: update(stat=v)))
+                row("Show", dropdown(STATS, k.get("stat") or "cpu", lambda v: (update(stat=v), fill())))
+                if k.get("stat") == "clock":
+                    row("Time format", dropdown(CLOCK_FORMATS, "12" if k.get("clock") == "12" else "24",
+                                                lambda v: update(clock=v)))
             if act == "claude":
                 opts = self.win.claude.options()
                 lim = k.get("limit") or amx_claude.DEFAULT
