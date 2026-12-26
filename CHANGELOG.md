@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.7.2...v2.8.0) (2026-12-26)
+
+
+### Features
+
+* 12-hour or 24-hour time on the deck's clock key ([eef9fdc](https://github.com/coolguy1333/Audio-Mixer/commit/eef9fdc7ffbd255d0f8e02ed8c3ccc8da50e6118))
+* 12-hour or 24-hour time on the deck's clock key ([6ce4094](https://github.com/coolguy1333/Audio-Mixer/commit/6ce4094893d2f3abb67a007ba2ac4cd85f2c39ce))
+
 ## [2.7.2](https://github.com/coolguy1333/Audio-Mixer/compare/v2.7.1...v2.7.2) (2026-12-24)
 
 
