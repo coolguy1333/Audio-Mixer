@@ -4,6 +4,7 @@ import os
 import re
 import stat
 import tempfile
+import time
 
 
 # --------------------------------------------------------------------------- runtime folder
@@ -87,6 +88,16 @@ def quiet_wheel(scale):
         if type(c).__name__ == "EventControllerScroll":
             c.set_propagation_phase(type(c.get_propagation_phase())(0))      # PropagationPhase.NONE
     return scale
+
+
+# --------------------------------------------------------------------------- deck clock key
+def clock_text(fmt=None, now=None):
+    """The time on a deck clock key: "18:05", or "6:05 PM" when the key's format is "12". AM/PM is written out
+    here because strftime's %p is empty in many locales."""
+    t = now or time.localtime()
+    if fmt == "12":
+        return f"{t.tm_hour % 12 or 12}:{t.tm_min:02d} {'AM' if t.tm_hour < 12 else 'PM'}"
+    return f"{t.tm_hour:02d}:{t.tm_min:02d}"
 
 
 # --------------------------------------------------------------------------- deck keys on every page
