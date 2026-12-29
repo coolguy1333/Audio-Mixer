@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.8.0...v2.8.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* update Pillow to 13.0.0 in the Windows soundboard build ([0bceb78](https://github.com/coolguy1333/Audio-Mixer/commit/0bceb78c82dcadd88487133f6b90fea0faee8ae5))
+* update Pillow to 13.0.0 in the Windows soundboard build ([6b81872](https://github.com/coolguy1333/Audio-Mixer/commit/6b818720b7a8b77329e1a44cccd7bc0e1ccad7a7))
+
 ## [2.8.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.7.2...v2.8.0) (2026-12-26)
 
 
