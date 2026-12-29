@@ -5,4 +5,4 @@ miniaudio==1.61
 pywebview==5.4
 pynput==1.8.1
 pystray==0.19.5
-pillow==11.3.0
+pillow==13.0.0
