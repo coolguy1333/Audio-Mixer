@@ -11,7 +11,7 @@ No special hardware needed.
 - **Soundboard** can be turned off in **Settings ▸ Soundboard**: the page and its pop-out are hidden and nothing plays.
 - **Screen share audio** (Vesktop, Vencord): the mixer leaves the share's own capture where it is. In Vesktop's screen share audio settings, keep **Microphone Workaround** off: it points your microphone at the share's audio too. A mix with a virtual microphone is listed there as "<mix> (mic)". The mixer's internal loopbacks are hidden from Vesktop, Vencord and the Discord app, so the picker lists your apps, inputs and mix microphones, not dozens of "loopback-…" entries (this needs `pw-dump` and `pw-cli`, which come with PipeWire).
 - **Virtual Stream Deck**: pages of keys for mute, volume, routing, system stats (CPU/GPU/RAM/network/disk), media control, launching apps, websites and commands. Icons, images and colors are customizable. It can pop out into a resizable, lockable, always-on-top window.
-- **System tray**: closing the window keeps the mixer running in the tray.
+- **System tray**: closing the window keeps the mixer running in the tray. **Settings ▸ Appearance ▸ Match the tray icon to my desktop** swaps the blue icon for a one-color one that the desktop recolors.
 - **OpenDeck plugin** (`opendeck/`): control the mixer from a real Stream Deck through [OpenDeck](https://github.com/nekename/OpenDeck).
 - **Windows:** the soundboard also comes as a standalone Windows app (`windows/`, see [windows/README.md](windows/README.md)). The rest of the mixer needs PipeWire and is Linux-only.
 

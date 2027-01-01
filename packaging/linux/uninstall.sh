@@ -4,7 +4,8 @@ set -eu
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 rm -rf "$data/audio-mixer"
 rm -f "$HOME/.local/bin/audio-mixer" "$data/applications/io.github.coolguy1333.AudioMixer.desktop" \
-      "$data/icons/hicolor/scalable/apps/io.github.coolguy1333.AudioMixer.svg"
+      "$data/icons/hicolor/scalable/apps/io.github.coolguy1333.AudioMixer.svg" \
+      "$data/icons/hicolor/scalable/apps/amx-tray-symbolic.svg"
 # menu entries and icons installed by earlier versions under another io.github.<name>.AudioMixer ID
 for f in "$data"/applications/io.github.*.AudioMixer.desktop; do
     [ -f "$f" ] || continue

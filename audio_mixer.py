@@ -1579,6 +1579,7 @@ SNI_XML = """<node><interface name="org.kde.StatusNotifierItem">
 <property name="Status" type="s" access="read"/>
 <property name="WindowId" type="i" access="read"/>
 <property name="IconName" type="s" access="read"/>
+<property name="IconThemePath" type="s" access="read"/>
 <property name="IconPixmap" type="a(iiay)" access="read"/>
 <property name="OverlayIconName" type="s" access="read"/>
 <property name="OverlayIconPixmap" type="a(iiay)" access="read"/>
@@ -1612,6 +1613,21 @@ MENU_XML = """<node><interface name="com.canonical.dbusmenu">
 </interface></node>"""
 
 
+# not APP_ID + "-symbolic": KDE would take the installed color icon for that before looking in our folder
+TRAY_SYMBOLIC = "amx-tray-symbolic"
+
+
+def tray_icon(cfg):
+    """(icon name, folder to find it in) for the tray: the color icon, or the one the desktop recolors.
+    The folder is "" when the icon is installed, so that the desktop's own icon theme can replace it."""
+    if not cfg.get("tray_symbolic"):
+        return APP_ID, ""
+    for base in [GLib.get_user_data_dir(), *GLib.get_system_data_dirs()]:
+        if os.path.exists(os.path.join(base, "icons", "hicolor", "scalable", "apps", TRAY_SYMBOLIC + ".svg")):
+            return TRAY_SYMBOLIC, ""
+    return TRAY_SYMBOLIC, ICON_DIR             # running from a checkout
+
+
 class Tray:
     """System tray icon via the StatusNotifierItem protocol (KDE Plasma, most DEs).
 
@@ -1621,7 +1637,8 @@ class Tray:
     MENU = [(1, "Show mixer"), (4, "Show / hide deck"), (5, "Show / hide soundboard"), (2, None),
             (3, "Quit mixer (stops routing)")]
 
-    def __init__(self, on_toggle, on_show, on_quit, on_deck=None, on_soundboard=None):
+    def __init__(self, on_toggle, on_show, on_quit, on_deck=None, on_soundboard=None, icon=None):
+        self.icon = icon or (lambda: (APP_ID, ""))
         self.on_toggle, self.on_show, self.on_quit, self.on_deck = on_toggle, on_show, on_quit, on_deck
         self.on_soundboard = on_soundboard
         self.ok = False
@@ -1660,6 +1677,10 @@ class Tray:
     def _watcher_down(self, *_):
         self.ok = False
 
+    def icon_changed(self):
+        if self.conn:
+            self.conn.emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewIcon", None)
+
     # ---- StatusNotifierItem
     def _sni_call(self, conn, sender, path, iface, method, params, inv):
         if method == "Activate":
@@ -1670,13 +1691,15 @@ class Tray:
 
     def _sni_get(self, conn, sender, path, iface, prop):
         empty_px = GLib.Variant("a(iiay)", [])
+        icon, icon_path = self.icon()
         return {
             "Category": GLib.Variant("s", "ApplicationStatus"),
             "Id": GLib.Variant("s", "audio-mixer"),
             "Title": GLib.Variant("s", "Audio Mixer"),
             "Status": GLib.Variant("s", "Active"),
             "WindowId": GLib.Variant("i", 0),
-            "IconName": GLib.Variant("s", APP_ID),
+            "IconName": GLib.Variant("s", icon),
+            "IconThemePath": GLib.Variant("s", icon_path),
             "IconPixmap": empty_px,
             "OverlayIconName": GLib.Variant("s", ""),
             "OverlayIconPixmap": empty_px,
@@ -5672,7 +5695,8 @@ class App(Adw.Application):
                 GLib.idle_add(lambda: (self.win.open_soundboard_window(), False)[1])
             self.tray = Tray(self.toggle_window, self.show_window, self.shutdown,
                              lambda: self.win and self.win.toggle_deck_window(),
-                             lambda: self.win and self.win.toggle_soundboard_window())
+                             lambda: self.win and self.win.toggle_soundboard_window(),
+                             lambda: tray_icon(cfg))
             self.tray.start()
             self.control.start()
             page = os.environ.get("AMX_DEBUG_PAGE")  # testing aids: open a page / save the window

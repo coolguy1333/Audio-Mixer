@@ -53,6 +53,8 @@ package() {
   touch -r fx/amx_fx.c "$dest/fx/amx_fx.c"
   install -Dm644 -t "$dest/assets/icons/hicolor/scalable/actions" \
     assets/icons/hicolor/scalable/actions/*.svg
+  install -Dm644 -t "$dest/assets/icons/hicolor/scalable/apps" \
+    assets/icons/hicolor/scalable/apps/*.svg
   install -Dm644 -t "$dest/assets/fonts" assets/fonts/*.ttf assets/fonts/README.md
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname/fonts" assets/fonts/licenses/*
   cp -r --no-preserve=ownership opendeck "$dest/"
@@ -71,6 +73,8 @@ SH
     "$pkgdir/usr/share/applications/io.github.coolguy1333.AudioMixer.desktop"
   install -Dm644 assets/io.github.coolguy1333.AudioMixer.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.coolguy1333.AudioMixer.svg"
+  install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
+    assets/icons/hicolor/scalable/apps/amx-tray-symbolic.svg
   install -Dm644 README.md "$pkgdir/usr/share/doc/$_pkgname/README.md"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
