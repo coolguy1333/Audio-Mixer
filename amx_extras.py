@@ -1673,6 +1673,18 @@ class SettingsPage(Gtk.Box):
             clr.connect("clicked", forget)
             row.add_suffix(clr)
 
+        tr = Adw.SwitchRow(title="Match the tray icon to my desktop", subtitle="A one-color icon that the desktop "
+                           "draws in its own color, like its other tray icons", subtitle_lines=2,
+                           active=bool(cfg.get("tray_symbolic")))
+
+        def set_tray(r, _p):
+            cfg["tray_symbolic"] = r.get_active()
+            win.changed()
+            if app.tray:
+                app.tray.icon_changed()
+        tr.connect("notify::active", set_tray)
+        g.add(tr)
+
     def rebuild(self):
         adj = self.sw.get_vadjustment()
         at = adj.get_value()

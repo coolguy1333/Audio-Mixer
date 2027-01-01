@@ -62,6 +62,7 @@ chmod 755 "$bin/audio-mixer"
 sed "s|^Exec=.*|Exec=$bin/audio-mixer|" "$here/packaging/io.github.coolguy1333.AudioMixer.desktop" \
     > "$data/applications/io.github.coolguy1333.AudioMixer.desktop"
 cp "$here/assets/io.github.coolguy1333.AudioMixer.svg" "$data/icons/hicolor/scalable/apps/"
+cp "$here/assets/icons/hicolor/scalable/apps/amx-tray-symbolic.svg" "$data/icons/hicolor/scalable/apps/"
 # menu entries and icons installed by earlier versions under another io.github.<name>.AudioMixer ID
 for f in "$data"/applications/io.github.*.AudioMixer.desktop; do
     [ -f "$f" ] || continue
