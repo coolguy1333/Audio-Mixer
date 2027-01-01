@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.0](https://github.com/coolguy1333/Audio-Mixer/compare/v2.8.1...v2.9.0) (2027-01-01)
+
+
+### Features
+
+* tray icon that matches the desktop's color ([b8b96e7](https://github.com/coolguy1333/Audio-Mixer/commit/b8b96e720df7253e3ccc091ef63082a81fb7cc29))
+
 ## [2.8.1](https://github.com/coolguy1333/Audio-Mixer/compare/v2.8.0...v2.8.1) (2026-12-29)
 
 
